@@ -1,7 +1,7 @@
 {
   "name": "lobby",
   "label": "Lobby",
-  "description": "Lobby Group: ask a group of Hermes profiles (plan, answers, peer asks, chair verdict) — served by the Rust lobby-hub on :8790",
+  "description": "Lobby Group inside Hermes: ask a group of Hermes profiles — plan, answers, peer asks, chair verdict, receipt — via the installed lobby CLI",
   "icon": "Users",
   "version": "1.0.0",
   "tab": {
@@ -9,5 +9,6 @@
     "position": "after:kanban"
   },
   "slots": [],
-  "entry": "dist/index.js"
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
 }

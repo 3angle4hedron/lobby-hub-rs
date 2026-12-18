@@ -23,7 +23,7 @@
 
 ## What this part is
 
-**What:** Zero-dependency Rust HTTP server on port 8790 that turns the installed lobby group ask command into a mobile-first page, JSON API, Hermes Desktop sidebar page, web dashboard tab and Android screen.
+**What:** Zero-dependency Rust HTTP server on port 8790 that exposes `lobby group ask` as a JSON API, plus a native Hermes plugin (dashboard tab, thin argv backend, desktop page) — no external browser page or standalone app needed.
 **Why:** Puts one group-question surface in every place the user already is, with token gating and argv-only calls to the lobby binary.
 **Interfaces:** CLI `lobby-hub --bind ADDR --port 8790 [--token TOKEN] [--timeout SECS] [--lobby-bin PATH]`; HTTP `GET http://127.0.0.1:8790/health`, `POST http://127.0.0.1:8790/ask`, `GET http://127.0.0.1:8790/api/group?question=...&users=N`, `GET http://127.0.0.1:8790/api/receipts`; plugins Hermes Desktop sidebar page Lobby, web dashboard tab Lobby (after Kanban)
 **Health:** `curl -fsS http://127.0.0.1:8790/health`
@@ -151,24 +151,21 @@ hermes-powerkit setup       # wire Hermes: SOUL, rules, skills, profiles, config
 Checks: `littlebit --root ~/.local/share/littlebit packs verify` and
 `curl -sS http://127.0.0.1:8790/health`.
 
-## Phone companion
+## Official Hermes apps (no standalone app)
 
-The native Rust/egui Android app in
-[`powerkit-android`](https://github.com/hunterlaidlawwork/powerkit-android) now has two screens:
-**Buttons** (powerkit-hub on :8788) and **Lobby Group** (lobby-hub on :8790). Question field,
-users stepper, effort selector, **Ask group** button; the answer summary and receipt path come
-straight from `/ask`.
+Everything installs into the official Hermes desktop and phone apps; there is no separate
+Powerkit/Lobby Android app and no external browser page.
 
-<p>
-  <img src="docs/img/phone-lobby.png" alt="Android Lobby Group screen before asking" width="260">
-  &nbsp;&nbsp;
-  <img src="docs/img/phone-result.png" alt="Android Lobby Group screen with a real group result" width="260">
-</p>
-
-Both phone pictures are real screenshots from a Galaxy S25 (SM-S938W, `R5CY425BGGX`) running the
-APK built by `android/build-apk.sh` and installed with `adb install -r`. The second shows a real
-group answer: plan, two answers, chair verdict and receipt
-`~/.local/share/lobby/group-receipts/20261218T082612Z-bc37ec75.json`.
+- **Desktop:** the plugin adds a sidebar **Lobby** row and a native `Lobby Group` page — question
+  textarea, users (1–64), effort (`auto|low|medium|high`), optional profile list, **Until done**
+  checkbox, big **Ask the group** button — plus plan, answers, peer asks, chair verdict, stop
+  reason, receipt and recent receipts. It calls `/api/plugins/lobby/*` through the app SDK;
+  nothing is embedded in an iframe.
+- **Phone (official Hermes app, `ai.nousresearch.hermes.mobile`):** enable `lobby` under
+  **Settings → Agents → Plugins**; the **Lobby** tab uses the same plugin API and UI. Gateway
+  restart is required once so the dashboard plugin list and plugin API routes are live.
+- The former standalone Android APKs (`powerkit-android`, `littlebit-hermes`) are archive-only
+  and are not built, shipped or installed.
 
 ## Routes
 
@@ -228,8 +225,9 @@ cd lobby-hub-rs
 `install.sh` builds the release binary (Rust stable), installs `~/.local/bin/lobby-hub`, writes
 `~/.config/systemd/user/lobby-hub.service` with
 `ExecStart=%h/.local/bin/lobby-hub --bind 0.0.0.0 --port 8790`, restarts the service, copies the
-Hermes Desktop plugin to `~/.hermes/desktop-plugins/lobby/plugin.js` and the dashboard plugin to
-`~/.hermes/plugins/lobby/dashboard/`, then prints the LAN and Tailscale URLs. It replaces the
+Hermes plugin (`plugin.yaml`, `__init__.py`, `dashboard/{manifest.json,plugin_api.py,dist/index.js}`,
+`desktop/plugin.js`) into `~/.hermes/plugins/lobby/`, every profile's `plugins/lobby/` and
+`~/.hermes/desktop-plugins/lobby/`, enables `lobby`, then prints the health URL. It replaces the
 binary atomically (`cp` + `mv`) so re-running it while the service is up does not hit `ETXTBSY`.
 
 The hub calls the installed `lobby` binary from `PATH`, `~/.local/bin`, `~/.cargo/bin`,
@@ -241,17 +239,30 @@ lobby-hub [--bind ADDR] [--port PORT] [--timeout SECS] [--token TOKEN]
           [--lobby-bin PATH] [--receipts-dir DIR] [--profiles-dir DIR]
 ```
 
-## Hermes plugins (thin iframes)
+## Hermes plugin (native in-app UI, no iframe)
 
-- **Desktop** — `~/.hermes/desktop-plugins/lobby/plugin.js` (source: `hermes/desktop/plugin.js`):
-  sidebar row **Lobby** (`codicon: organization`), full page `/lobby` with
-  `SandboxedFrame http://127.0.0.1:8790/`, status-bar chip **Lobby**, and ⌘K command
-  **Lobby: Open group**. Reload with ⌘K → **Reload desktop plugins**.
-- **Web dashboard** — `~/.hermes/plugins/lobby/dashboard/{manifest.json,dist/index.js}` (source:
-  `hermes/dashboard/`): name `lobby`, label **Lobby**, icon **Users**, tab `/lobby` after
-  `kanban`, thin iframe to `http://<current hostname or 127.0.0.1>:8790/`.
+Source lives in `hermes/`:
 
-No group logic lives in JavaScript: the plugins only embed the hub page.
+- `plugin.yaml` + `__init__.py` — Hermes agent plugin manifest (standalone, enabled via
+  `plugins.enabled`).
+- `dashboard/manifest.json` — name `lobby`, label **Lobby**, icon **Users**, tab `/lobby` after
+  `kanban`, `entry: dist/index.js`, `api: plugin_api.py`.
+- `dashboard/plugin_api.py` — thin FastAPI argv glue mounted at `/api/plugins/lobby/`:
+  - `GET /health` — `lobby --version` + `lobby group ask --help` (reports whether `--until-done` exists).
+  - `POST /ask` — `{question, users, effort, profiles, until_done}` → `lobby group ask … --json`.
+  - `GET /receipts` — last 10 receipts from `~/.local/share/lobby/group-receipts`.
+  - `GET /profiles` — installed Hermes profile names.
+  Inputs are validated, the binary runs with argv (never a shell), timeout 180 s, JSON out.
+- `dashboard/dist/index.js` — plain IIFE dashboard tab; SDK React + shadcn primitives with
+  plain-element fallbacks; no iframe and no external URL.
+- `desktop/plugin.js` — native desktop page (`ctx.rest('/…')` to `/api/plugins/lobby/*`), sidebar
+  nav row, status-bar chip and ⌘K command.
+
+Install copies `hermes/` to `~/.hermes/plugins/lobby/`, every profile's `plugins/lobby/`, and
+`~/.hermes/desktop-plugins/lobby/plugin.js`. Enable `lobby` in `plugins.enabled` (root + every
+profile config) and restart Hermes; the desktop app hot-reloads its plugin within seconds. No
+group logic lives in JavaScript: the Rust `lobby` binary owns it and the UI only presents the JSON
+result.
 
 ## Security model
 
@@ -283,7 +294,7 @@ See [SECURITY.md](SECURITY.md) and [docs/MANUAL.md](docs/MANUAL.md).
 - **`lobby`** on `PATH`, `~/.local/bin`, `~/.cargo/bin`, `~/.hermes/tools` or `$LOBBY_BIN` /
   `--lobby-bin`, built with the `group` subcommand from `lobby-multiplayer-rs`. Without it, `/ask`
   returns `503` and `/health` reports `lobby_group_available: false`.
-- **Hermes** with the desktop and/or web dashboard for the embedded pages (the hub itself needs no
+- **Hermes** with the desktop and/or web dashboard so the in-app plugin tab renders (the hub itself needs no
   Hermes install).
 - A reachable port (default **8790**); plain HTTP, so bind `127.0.0.1`, use a tunnel/Tailscale, or
   set `--token` on shared networks.

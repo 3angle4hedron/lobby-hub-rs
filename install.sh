@@ -30,16 +30,27 @@ cp "$bin" "$prefix/bin/lobby-hub.new"
 chmod 755 "$prefix/bin/lobby-hub.new"
 mv -f "$prefix/bin/lobby-hub.new" "$prefix/bin/lobby-hub"
 
-echo "== install Hermes desktop plugin"
-mkdir -p "$hermes_home/desktop-plugins/lobby"
-cp "$here/hermes/desktop/plugin.js" "$hermes_home/desktop-plugins/lobby/plugin.js"
-echo "   $hermes_home/desktop-plugins/lobby/plugin.js"
-
-echo "== install Hermes web dashboard plugin"
-mkdir -p "$hermes_home/plugins/lobby/dashboard/dist"
-cp "$here/hermes/dashboard/manifest.json" "$hermes_home/plugins/lobby/dashboard/manifest.json"
-cp "$here/hermes/dashboard/dist/index.js" "$hermes_home/plugins/lobby/dashboard/dist/index.js"
-echo "   $hermes_home/plugins/lobby/dashboard/"
+echo "== install Hermes plugin"
+plugin_src="$here/hermes"
+plugin_dst="$hermes_home/plugins/lobby"
+mkdir -p "$plugin_dst/dashboard/dist" "$plugin_dst/desktop" "$hermes_home/desktop-plugins/lobby"
+cp "$plugin_src/plugin.yaml" "$plugin_src/__init__.py" "$plugin_dst/"
+cp "$plugin_src/dashboard/manifest.json" "$plugin_src/dashboard/plugin_api.py" "$plugin_dst/dashboard/"
+cp "$plugin_src/dashboard/dist/index.js" "$plugin_dst/dashboard/dist/index.js"
+cp "$plugin_src/desktop/plugin.js" "$plugin_dst/desktop/plugin.js"
+cp "$plugin_src/desktop/plugin.js" "$hermes_home/desktop-plugins/lobby/plugin.js"
+for pdir in "$hermes_home"/profiles/*/plugins; do
+  [ -d "$(dirname "$pdir")" ] || continue
+  mkdir -p "$pdir/lobby/dashboard/dist" "$pdir/lobby/desktop"
+  cp "$plugin_src/plugin.yaml" "$plugin_src/__init__.py" "$pdir/lobby/"
+  cp "$plugin_src/dashboard/manifest.json" "$plugin_src/dashboard/plugin_api.py" "$pdir/lobby/dashboard/"
+  cp "$plugin_src/dashboard/dist/index.js" "$pdir/lobby/dashboard/dist/index.js"
+  cp "$plugin_src/desktop/plugin.js" "$pdir/lobby/desktop/plugin.js"
+done
+echo "   $plugin_dst (+ desktop-plugins/lobby)"
+if command -v hermes >/dev/null 2>&1; then
+  HERMES_HOME="$hermes_home" hermes plugins enable lobby >/dev/null 2>&1 || true
+fi
 
 echo "== systemd --user service"
 mkdir -p "$unit_dir"
@@ -88,23 +99,10 @@ else
 fi
 
 echo
-echo "Lobby Group hub installed (port $port)."
-echo "  Local:   http://127.0.0.1:$port/"
-lan_ip=$(hostname -I 2>/dev/null | awk '{print $1}' || true)
-if [ -n "${lan_ip:-}" ]; then
-  echo "  LAN:     http://$lan_ip:$port/"
-fi
-if command -v tailscale >/dev/null 2>&1; then
-  ts_ip=$(tailscale ip -4 2>/dev/null | head -n 1 || true)
-  if [ -n "${ts_ip:-}" ]; then
-    echo "  Tailscale: http://$ts_ip:$port/"
-  fi
-fi
+echo "Lobby installed (plugin inside the official Hermes desktop & phone apps)."
+echo "  Plugin:  $plugin_dst (source: hermes/) + desktop-plugins/lobby/plugin.js"
 echo "  Health:  http://127.0.0.1:$port/health"
 echo
 echo "Next:"
-echo "  - Hermes desktop: reload desktop plugins (⌘K → Reload desktop plugins) → sidebar 'Lobby'."
-echo "  - Web dashboard: reload the page → tab 'Lobby' (after Kanban)."
-echo "  - After changing the server or its systemd unit: systemctl --user restart lobby-hub.service"
-echo "  - The server calls the installed 'lobby group ask'; build lobby-multiplayer-rs if /health says"
-echo "    lobby_group_available=false."
+echo "  - Restart Hermes desktop / gateway so it reloads plugins, then open the in-app Lobby tab."
+echo "  - The plugin backend calls the installed 'lobby group ask' binary; no external browser page is needed."

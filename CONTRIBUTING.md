@@ -9,7 +9,7 @@ feature: `Cargo.toml` has no `[dependencies]` and the tree builds offline.
 - Rust stable (`rustup`), with `clippy` and `rustfmt`.
 - Node.js for `node --check` on the plugin scripts.
 - For end-to-end runs: the `lobby` binary from
-  [lobby-multiplayer-rs](https://github.com/hunterlaidlawwork/lobby-multiplayer-rs) with the
+  [lobby-multiplayer-rs](https://github.com/Hermes-cli-rs/lobby-multiplayer-rs) with the
   `group` subcommand on `PATH` (or `--lobby-bin`).
 - Android SDK + NDK + adb for the companion app (`powerkit-android` repo).
 

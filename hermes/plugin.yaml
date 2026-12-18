@@ -2,10 +2,10 @@ name: lobby
 version: 1.0.0
 label: Lobby
 description: "Lobby Group inside Hermes: ask a group of Hermes profiles (auto-selected, effort-scaled, peer asks, chair verdict) through the installed lobby binary."
-author: hunterlaidlawwork
+author: Hermes-cli-rs
 kind: standalone
 manifest_version: 2
-homepage: https://github.com/hunterlaidlawwork/lobby-hub-rs
+homepage: https://github.com/Hermes-cli-rs/lobby-hub-rs
 license: MIT
 tags:
   - lobby

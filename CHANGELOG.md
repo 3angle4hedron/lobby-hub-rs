@@ -46,6 +46,5 @@ dashboard and on the phone.
 - **Tests**: 31 (24 unit + 7 integration against the real binary over TCP with fake `lobby`
   shell scripts covering argv exactness/shell-injection, validation, token gate, receipts
   escaping, timeout, failure, non-JSON output, CORS/404).
-- **Repo**: README with real screenshots (`docs/img/web.png`, `phone-lobby.png`,
-  `phone-result.png`), ARCHITECTURE, docs/MANUAL, SECURITY, CONTRIBUTING, RELEASE_NOTES,
+- **Repo**: README, ARCHITECTURE, docs/MANUAL, SECURITY, CONTRIBUTING, RELEASE_NOTES,
   LICENSE MIT, CI/audit/release workflows, Dependabot, issue/PR templates, rustfmt/clippy/deny.

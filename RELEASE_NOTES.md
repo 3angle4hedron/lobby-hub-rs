@@ -26,7 +26,7 @@ Desktop, the web dashboard and on the phone.
   receipt. Built and verified on a Galaxy S25.
 - **Verified.** Real `/ask` on the development machine: HTTP 200 in **27.935 s**, 1,408 bytes,
   receipt `~/.local/share/lobby/group-receipts/20261218T082246Z-e65dfc17.json`. Phone real
-  answer screenshot in `docs/img/phone-result.png`. `cargo test --workspace`: 31 passing tests.
+  `cargo test --workspace`: 31 passing tests.
 
 Install (Linux):
 

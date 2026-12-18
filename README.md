@@ -15,7 +15,6 @@
 [![Android](https://img.shields.io/badge/phone-Rust%20%2F%20egui-3ddc84?style=flat-square&logo=android&logoColor=white)](https://github.com/hunterlaidlawwork/powerkit-android)
 [![version](https://img.shields.io/badge/version-0.1.0-informational?style=flat-square)](https://github.com/hunterlaidlawwork/lobby-hub-rs/releases/latest)
 
-<img src="docs/img/web.png" width="320" alt="Lobby Group mobile-first page served by lobby-hub">
 
 </div>
 

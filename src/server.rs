@@ -5,12 +5,14 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::extract::{receipt_of, summarize};
 use crate::json::{self, quote, Json};
 use crate::lobby::{cap, has_group, resolve_lobby, run_group, MISSING_GROUP_MESSAGE};
 use crate::receipts::{format_unix_utc, list_recent};
+use crate::scope::{self, Brief, HubState, Rules, ScopeCheck};
 use crate::validate::{parse_ask_json, parse_ask_query, valid_profile_name, AskRequest};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -26,6 +28,13 @@ pub struct Config {
     pub lobby_bin: Option<PathBuf>,
     pub receipts_dir: PathBuf,
     pub profiles_dir: PathBuf,
+    /// Public URL the hub is reachable at behind `tailscale serve` / `cloudflared`.
+    /// Empty means the hub advertises `http://<bind>:<port>` in invite links.
+    pub public_url: String,
+    /// Where brief / rules / recorded scope explanations persist.
+    pub state_file: PathBuf,
+    /// Shared brief -> BUILD RULES + scope-gate state (behind one lock).
+    pub hub_state: Arc<Mutex<HubState>>,
 }
 
 impl Config {
@@ -37,6 +46,11 @@ impl Config {
         let profiles_dir = std::env::var_os("LOBBY_HUB_PROFILES_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".hermes/profiles"));
+        let state_file = std::env::var_os("LOBBY_HUB_STATE_FILE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local/share/lobby/hub/state.json"));
+        let public_url =
+            std::env::var("LOBBY_HUB_PUBLIC_URL").unwrap_or_default().trim().trim_end_matches('/').to_string();
         Config {
             bind: "0.0.0.0".to_string(),
             port: 8790,
@@ -45,6 +59,9 @@ impl Config {
             lobby_bin: None,
             receipts_dir,
             profiles_dir,
+            public_url,
+            state_file,
+            hub_state: Arc::new(Mutex::new(HubState::default())),
         }
     }
 }
@@ -174,7 +191,7 @@ fn respond(stream: &mut TcpStream, resp: &Response) {
         "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\
          Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
          Access-Control-Allow-Origin: *\r\n\
-         Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
+         Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS\r\n\
          Access-Control-Allow-Headers: content-type, x-lobby-token\r\n",
         resp.status,
         resp.content_type,
@@ -193,7 +210,7 @@ fn respond_empty(stream: &mut TcpStream, status: &'static str) {
     let head = format!(
         "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\
          Cache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\n\
-         Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n\
+         Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS\r\n\
          Access-Control-Allow-Headers: content-type, x-lobby-token\r\n\r\n"
     );
     let _ = stream.write_all(head.as_bytes());
@@ -228,6 +245,24 @@ fn authorized(cfg: &Config, req: &Request) -> bool {
     }
 }
 
+fn invite_base(cfg: &Config) -> String {
+    let p = cfg.public_url.trim().trim_end_matches('/');
+    if !p.is_empty() {
+        return p.to_string();
+    }
+    let host = if cfg.bind == "0.0.0.0" || cfg.bind.is_empty() { "127.0.0.1" } else { cfg.bind.as_str() };
+    format!("http://{host}:{}", cfg.port)
+}
+
+fn invite_link(cfg: &Config, token: &str) -> String {
+    let base = invite_base(cfg);
+    if token.is_empty() {
+        format!("{base}/invite")
+    } else {
+        format!("{base}/?token={token}")
+    }
+}
+
 fn health_json(cfg: &Config) -> String {
     let bin = resolve_lobby(cfg.lobby_bin.as_deref());
     let available = bin.as_deref().map(has_group).unwrap_or(false);
@@ -237,14 +272,176 @@ fn health_json(cfg: &Config) -> String {
     };
     format!(
         "{{\"ok\":true,\"service\":\"lobby-hub\",\"version\":{},\"lobby_group_available\":{},\
-         \"lobby_binary\":{},\"receipts_dir\":{},\"host\":{},\"port\":{}}}",
+         \"lobby_binary\":{},\"receipts_dir\":{},\"host\":{},\"port\":{},\
+         \"public_url\":{},\"invite_base\":{},\"invite_requires_token\":{},\"invite_hint\":{}}}",
         quote(VERSION),
         available,
         bin_json,
         quote(&cfg.receipts_dir.display().to_string()),
         quote(&cfg.bind),
-        cfg.port
+        cfg.port,
+        quote(&cfg.public_url),
+        quote(&invite_base(cfg)),
+        cfg.token.is_some(),
+        quote("GET /invite with the hub token returns the invite link (hub URL + token); `lobby join <invite>` prints the worker command")
     )
+}
+
+fn brief_get_json(cfg: &Config) -> String {
+    let st = cfg.hub_state.lock().unwrap();
+    let brief = st.brief.as_ref().map(scope::brief_json).unwrap_or(Json::Null);
+    let rules = st.rules.as_ref().map(scope::rules_json).unwrap_or(Json::Null);
+    format!("{{\"ok\":true,\"brief\":{},\"rules\":{}}}", json::to_string(&brief), json::to_string(&rules))
+}
+
+fn rules_get_json(cfg: &Config) -> String {
+    let st = cfg.hub_state.lock().unwrap();
+    let rules = st.rules.as_ref().map(scope::rules_json).unwrap_or(Json::Null);
+    format!("{{\"ok\":true,\"rules\":{}}}", json::to_string(&rules))
+}
+
+fn scope_log_json(cfg: &Config) -> String {
+    let st = cfg.hub_state.lock().unwrap();
+    let items: Vec<String> = st.log.iter().rev().take(100).map(|c| json::to_string(&scope::check_json(c))).collect();
+    format!("{{\"ok\":true,\"count\":{},\"log\":[{}]}}", st.log.len(), items.join(","))
+}
+
+fn invite_get_json(cfg: &Config) -> String {
+    let base = invite_base(cfg);
+    let token = cfg.token.clone().unwrap_or_default();
+    let link = invite_link(cfg, &token);
+    format!(
+        "{{\"ok\":true,\"public_url\":{},\"invite_base\":{},\"token\":{},\"url\":{},\"invite\":{},\
+         \"invite_url\":{},\"signed\":{},\"use\":{}}}",
+        quote(&base),
+        quote(&base),
+        quote(&token),
+        quote(&base),
+        quote(&link),
+        quote(&link),
+        !token.is_empty(),
+        quote("lobby join <invite>  # prints the worker command; the app accepts the invite URL + token")
+    )
+}
+
+fn too_large() -> Response {
+    json_error(
+        "413 Payload Too Large",
+        "too_large",
+        &format!("request body is larger than {MAX_BODY_BYTES} bytes"),
+    )
+}
+
+fn parse_json_body(req: &Request) -> Result<Json, Response> {
+    if req.body.len() > MAX_BODY_BYTES {
+        return Err(too_large());
+    }
+    let body = String::from_utf8_lossy(&req.body);
+    if body.trim().is_empty() {
+        return Err(json_error("400 Bad Request", "validation", "request body is empty: send a JSON object"));
+    }
+    json::parse(body.trim()).map_err(|e| json_error("400 Bad Request", "validation", &format!("invalid JSON body: {e}")))
+}
+
+fn save_state_quiet(cfg: &Config, st: &HubState) {
+    if let Err(e) = scope::save_state(&cfg.state_file, st) {
+        eprintln!("lobby-hub: {e}");
+    }
+}
+
+fn handle_put_brief(cfg: &Config, req: &Request) -> Response {
+    let v = match parse_json_body(req) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let ts = scope::now_unix();
+    let brief: Brief = match scope::parse_brief(&v, ts) {
+        Ok(b) => b,
+        Err(e) => return json_error("400 Bad Request", "validation", &e),
+    };
+    let rules: Rules = if let Some(rv) = v.get("rules") {
+        match scope::parse_rules(rv, ts) {
+            Ok(r) => r,
+            Err(e) => return json_error("400 Bad Request", "validation", &e),
+        }
+    } else {
+        scope::compile_rules(&brief, ts)
+    };
+    let mut st = cfg.hub_state.lock().unwrap();
+    st.brief = Some(brief);
+    st.rules = Some(rules);
+    save_state_quiet(cfg, &st);
+    let out = format!(
+        "{{\"ok\":true,\"brief\":{},\"rules\":{}}}",
+        json::to_string(&scope::brief_json(st.brief.as_ref().unwrap())),
+        json::to_string(&scope::rules_json(st.rules.as_ref().unwrap()))
+    );
+    Response::json("200 OK", out)
+}
+
+fn handle_put_rules(cfg: &Config, req: &Request) -> Response {
+    let v = match parse_json_body(req) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let ts = scope::now_unix();
+    let rules = match scope::parse_rules(&v, ts) {
+        Ok(r) => r,
+        Err(e) => return json_error("400 Bad Request", "validation", &e),
+    };
+    let mut st = cfg.hub_state.lock().unwrap();
+    st.rules = Some(rules);
+    save_state_quiet(cfg, &st);
+    let out = format!("{{\"ok\":true,\"rules\":{}}}", json::to_string(&scope::rules_json(st.rules.as_ref().unwrap())));
+    Response::json("200 OK", out)
+}
+
+fn handle_scope_check(cfg: &Config, req: &Request) -> Response {
+    let v = match parse_json_body(req) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let proposal = v.get("proposal").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+    if proposal.is_empty() {
+        return json_error("400 Bad Request", "validation", "proposal is required");
+    }
+    if proposal.chars().count() > 4000 {
+        return json_error("400 Bad Request", "validation", "proposal is longer than 4000 characters");
+    }
+    let rationale = v
+        .get_any(&["rationale", "explanation", "why"])
+        .and_then(|x| x.as_str())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+    if let Some(r) = &rationale {
+        if r.chars().count() > 4000 {
+            return json_error("400 Bad Request", "validation", "rationale is longer than 4000 characters");
+        }
+    }
+    let mut st = cfg.hub_state.lock().unwrap();
+    let mut check: ScopeCheck = scope::check_scope(st.rules.as_ref(), &proposal, rationale.as_deref());
+    check.recorded = rationale.is_some();
+    if check.recorded {
+        st.log.push(check.clone());
+        if st.log.len() > 500 {
+            let drop_n = st.log.len() - 500;
+            st.log.drain(0..drop_n);
+        }
+        save_state_quiet(cfg, &st);
+    }
+    let accepted = check.verdict == "in_scope";
+    let out = format!(
+        "{{\"ok\":true,\"verdict\":{},\"reason\":{},\"recorded\":{},\"accepted\":{},\
+         \"matched\":{},\"proposal\":{},\"rationale\":{}}}",
+        quote(&check.verdict),
+        quote(&check.reason),
+        check.recorded,
+        accepted,
+        scope::quoted_list(&check.matched),
+        quote(&check.proposal),
+        quote(&check.rationale)
+    );
+    Response::json("200 OK", out)
 }
 
 /// List profile directory names under `~/.hermes/profiles`.
@@ -309,13 +506,28 @@ pub fn render_page(cfg: &Config, token: Option<&str>) -> String {
 }
 
 fn handle_ask(cfg: &Config, req: &AskRequest) -> Response {
+    let prelude = {
+        let st = cfg.hub_state.lock().unwrap();
+        scope::rules_prompt_block(st.brief.as_ref(), st.rules.as_ref())
+    };
+    let owned;
+    let ask = if prelude.is_empty() {
+        req
+    } else {
+        owned = {
+            let mut a = req.clone();
+            a.question = format!("{prelude}\nQUESTION:\n{}", req.question);
+            a
+        };
+        &owned
+    };
     let Some(bin) = resolve_lobby(cfg.lobby_bin.as_deref()) else {
         return json_error("503 Service Unavailable", "lobby_missing", MISSING_GROUP_MESSAGE);
     };
     if !has_group(&bin) {
         return json_error("503 Service Unavailable", "lobby_group_missing", MISSING_GROUP_MESSAGE);
     }
-    match run_group(&bin, req, cfg.timeout) {
+    match run_group(&bin, ask, cfg.timeout) {
         Ok(out) if out.timed_out => json_error(
             "504 Gateway Timeout",
             "timeout",
@@ -414,6 +626,32 @@ fn route(cfg: &Config, req: &Request) -> Response {
 
     if req.method == "GET" && path == "/api/receipts" {
         return Response::json("200 OK", receipts_json(cfg));
+    }
+
+    if req.method == "GET" && path == "/brief" {
+        return Response::json("200 OK", brief_get_json(cfg));
+    }
+    if req.method == "PUT" && path == "/brief" {
+        return handle_put_brief(cfg, req);
+    }
+    if req.method == "GET" && path == "/rules" {
+        return Response::json("200 OK", rules_get_json(cfg));
+    }
+    if req.method == "PUT" && path == "/rules" {
+        return handle_put_rules(cfg, req);
+    }
+    if req.method == "POST" && path == "/scope/check" {
+        return handle_scope_check(cfg, req);
+    }
+    if req.method == "GET" && path == "/scope/log" {
+        return Response::json("200 OK", scope_log_json(cfg));
+    }
+    if req.method == "GET" && path == "/invite" {
+        return Response::json("200 OK", invite_get_json(cfg));
+    }
+    // Legacy alias for clients that send POST /scope.
+    if req.method == "POST" && path == "/scope" {
+        return handle_scope_check(cfg, req);
     }
 
     if req.method == "GET" && path == "/api/group" {

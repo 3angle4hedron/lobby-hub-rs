@@ -429,11 +429,172 @@ fn cors_preflight_and_missing_routes() {
     assert_eq!(opt.status, 204);
     assert!(opt.headers.contains("access-control-allow-origin: *"));
     assert!(opt.headers.contains("access-control-allow-headers: content-type, x-lobby-token"));
-    assert!(opt.headers.contains("access-control-allow-methods: get, post, options"));
+    assert!(opt.headers.contains("access-control-allow-methods: get, post, put, options"));
 
     let r = http(hub.port, "GET", "/nope", &[], None);
     assert_eq!(r.status, 404);
     assert!(r.body.contains("not_found"));
     let r = http(hub.port, "POST", "/health", &[], None);
     assert_eq!(r.status, 404);
+}
+
+#[test]
+fn brief_rules_scope_gate_and_invite_contract() {
+    let dir = temp_dir("scope");
+    let args_file = dir.join("args.txt");
+    let lobby = lobby_working(&dir, &args_file);
+    let state_file = dir.join("state.json");
+    let hub = spawn_hub(
+        &dir,
+        &lobby,
+        &[
+            "--token",
+            "s3cret",
+            "--public-url",
+            "https://lobby.example.ts.net",
+            "--state-file",
+            state_file.to_str().unwrap(),
+        ],
+        "5",
+    );
+    let auth = [("X-Lobby-Token", "s3cret"), ("Content-Type", "application/json")];
+
+    // /health exposes invite info without leaking the token.
+    let health = http(hub.port, "GET", "/health", &[], None);
+    assert_eq!(health.status, 200);
+    let hv = json::parse(&health.body).unwrap();
+    assert_eq!(hv.get("public_url").and_then(Json::as_str), Some("https://lobby.example.ts.net"));
+    assert_eq!(hv.get("invite_base").and_then(Json::as_str), Some("https://lobby.example.ts.net"));
+    assert_eq!(hv.get("invite_requires_token").and_then(Json::as_bool), Some(true));
+    assert!(!health.body.contains("s3cret"), "health must not leak the token");
+
+    // /invite is token-protected and returns the full invite link (URL + token).
+    let r = http(hub.port, "GET", "/invite", &[], None);
+    assert_eq!(r.status, 401);
+    let r = http(hub.port, "GET", "/invite", &[("X-Lobby-Token", "s3cret")], None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let iv = json::parse(&r.body).unwrap();
+    assert_eq!(iv.get("invite").and_then(Json::as_str), Some("https://lobby.example.ts.net/?token=s3cret"));
+    assert_eq!(iv.get("token").and_then(Json::as_str), Some("s3cret"));
+
+    // New routes are token-protected.
+    for (method, path, body) in [
+        ("GET", "/brief", None),
+        ("PUT", "/brief", Some(r#"{"goal":"x"}"#)),
+        ("GET", "/rules", None),
+        ("PUT", "/rules", Some(r#"{"in_scope":["x"]}"#)),
+        ("POST", "/scope/check", Some(r#"{"proposal":"x"}"#)),
+        ("GET", "/scope/log", None),
+    ] {
+        let r = http(hub.port, method, path, &[("Content-Type", "application/json")], body);
+        assert_eq!(r.status, 401, "{method} {path}: {}", r.body);
+    }
+
+    // PUT /brief compiles explicit BUILD RULES and stores both.
+    let brief = r#"{
+      "goal": "Build a lobby scope gate",
+      "deliverables": ["PUT and GET /brief and /rules endpoints", "scope gate rejects unrelated work"],
+      "constraints": ["No telemetry or analytics", "use Rust std only", "eni touches src/server.rs"]
+    }"#;
+    let r = http(hub.port, "PUT", "/brief", &auth, Some(brief));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let bv = json::parse(&r.body).unwrap();
+    assert_eq!(bv.get("ok").and_then(Json::as_bool), Some(true));
+    let rules = bv.get("rules").unwrap();
+    assert_eq!(rules.get("goal").and_then(Json::as_str), Some("Build a lobby scope gate"));
+    assert!(rules.get("in_scope").unwrap().as_array().unwrap().len() >= 2);
+    assert!(rules.get("out_of_scope").unwrap().as_array().unwrap().iter().any(|x| x.as_str().unwrap_or("").contains("No telemetry")));
+    for key in ["artifacts", "definition_of_done", "conventions", "ownership"] {
+        assert!(!rules.get(key).unwrap().as_array().unwrap().is_empty(), "rules.{key} empty");
+    }
+
+    let r = http(hub.port, "GET", "/brief", &[("X-Lobby-Token", "s3cret")], None);
+    assert_eq!(r.status, 200);
+    let gv = json::parse(&r.body).unwrap();
+    assert_eq!(gv.get("brief").unwrap().get("goal").and_then(Json::as_str), Some("Build a lobby scope gate"));
+    let r = http(hub.port, "GET", "/rules", &[("X-Lobby-Token", "s3cret")], None);
+    let rv = json::parse(&r.body).unwrap();
+    assert_eq!(rv.get("rules").unwrap().get("source").and_then(Json::as_str), Some("brief"));
+
+    // In-scope proposal accepted.
+    let r = http(hub.port, "POST", "/scope/check", &auth, Some(r#"{"proposal":"Add the GET /brief endpoint"}"#));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let c = json::parse(&r.body).unwrap();
+    assert_eq!(c.get("verdict").and_then(Json::as_str), Some("in_scope"));
+    assert_eq!(c.get("recorded").and_then(Json::as_bool), Some(false));
+
+    // Unrelated work is refused and asks for an explanation.
+    let r = http(hub.port, "POST", "/scope/check", &auth, Some(r#"{"proposal":"Add a cryptocurrency price ticker"}"#));
+    let c = json::parse(&r.body).unwrap();
+    assert_eq!(c.get("verdict").and_then(Json::as_str), Some("needs_explanation"));
+    assert!(c.get("reason").and_then(Json::as_str).unwrap().contains("explain"));
+
+    // A vague explanation is recorded and rejected again.
+    let r = http(
+        hub.port,
+        "POST",
+        "/scope/check",
+        &auth,
+        Some(r#"{"proposal":"Add a cryptocurrency price ticker","rationale":"it relates, trust me"}"#),
+    );
+    let c = json::parse(&r.body).unwrap();
+    assert_eq!(c.get("verdict").and_then(Json::as_str), Some("out_of_scope"));
+    assert_eq!(c.get("recorded").and_then(Json::as_bool), Some(true));
+
+    // An explanation that ties to a rule passes and is recorded.
+    let r = http(
+        hub.port,
+        "POST",
+        "/scope/check",
+        &auth,
+        Some(r#"{"proposal":"Add a cryptocurrency price ticker","rationale":"it supports the scope gate deliverables for the /brief endpoint tests"}"#),
+    );
+    let c = json::parse(&r.body).unwrap();
+    assert_eq!(c.get("verdict").and_then(Json::as_str), Some("in_scope"));
+    assert_eq!(c.get("recorded").and_then(Json::as_bool), Some(true));
+
+    // Explicit out-of-scope rule is refused even with a rationale.
+    let r = http(
+        hub.port,
+        "POST",
+        "/scope/check",
+        &auth,
+        Some(r#"{"proposal":"add telemetry collection","rationale":"telemetry relates to the /brief endpoints"}"#),
+    );
+    let c = json::parse(&r.body).unwrap();
+    assert_eq!(c.get("verdict").and_then(Json::as_str), Some("out_of_scope"));
+    assert_eq!(c.get("recorded").and_then(Json::as_bool), Some(true));
+
+    // Explanations are persisted in the scope log.
+    let r = http(hub.port, "GET", "/scope/log", &[("X-Lobby-Token", "s3cret")], None);
+    let lv = json::parse(&r.body).unwrap();
+    assert!(lv.get("count").and_then(Json::as_i64).unwrap() >= 3, "{}", r.body);
+
+    // PUT /rules replaces rules explicitly (host AI refined them).
+    let explicit = r#"{"goal":"Refined goal","in_scope":["only the refined widget"],"out_of_scope":["No billing code"],"artifacts":["src/widget.rs"],"definition_of_done":["cargo test passes"],"conventions":["Rust only"],"ownership":["eni touches src/widget.rs"]}"#;
+    let r = http(hub.port, "PUT", "/rules", &auth, Some(explicit));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let rv = json::parse(&r.body).unwrap();
+    assert_eq!(rv.get("rules").unwrap().get("source").and_then(Json::as_str), Some("explicit"));
+}
+
+#[test]
+fn ask_prepends_brief_and_rules_to_group_prompt() {
+    let dir = temp_dir("prelude");
+    let args_file = dir.join("args.txt");
+    let lobby = lobby_working(&dir, &args_file);
+    let state_file = dir.join("state.json");
+    let hub = spawn_hub(&dir, &lobby, &["--state-file", state_file.to_str().unwrap()], "5");
+    let auth = [("Content-Type", "application/json")];
+    let brief = r#"{"goal":"Ship scope gate","deliverables":["/brief endpoint"],"constraints":["No telemetry"]}"#;
+    let r = http(hub.port, "PUT", "/brief", &auth, Some(brief));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let r = http(hub.port, "POST", "/ask", &auth, Some(r#"{"question":"what next?"}"#));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let args = fs::read_to_string(&args_file).unwrap();
+    assert!(args.contains("HOST BRIEF"), "{args}");
+    assert!(args.contains("BUILD RULES"), "{args}");
+    assert!(args.contains("IN SCOPE"), "{args}");
+    assert!(args.contains("OUT OF SCOPE"), "{args}");
+    assert!(args.contains("what next?"), "{args}");
 }

@@ -175,7 +175,53 @@ Powerkit/Lobby Android app and no external browser page.
 | `POST /ask` | JSON `{question, users, profiles|"all"|"auto", effort, max_profiles}` → runs `lobby group ask --question … --users … [--profiles …] [--max-profiles …] --effort … --json`. Returns `{ok, result, summary, receipt}`. |
 | `GET /api/group?question=…&users=N` | Query-string twin of `/ask` (`profiles`, `effort`, `max_profiles` optional). Handy for hub buttons and phones. |
 | `GET /api/receipts` | Last 5 files from `~/.local/share/lobby/group-receipts` (name, mtime, preview). |
-| `GET /health` | `{ok, service, version, lobby_group_available, lobby_binary, receipts_dir, host, port}`. |
+| `GET /health` | `{ok, service, version, lobby_group_available, lobby_binary, receipts_dir, host, port, public_url, invite_base, invite_requires_token, invite_hint}`. Never includes the token. |
+| `GET /invite` | Token-protected. `{ok, public_url, invite_base, token, url, invite, invite_url, signed, use}`; `invite` is `<public-url>/?token=<token>` — the link `lobby join <invite>` accepts. |
+| `GET /brief` | `{ok, brief, rules}` — the host brief (goal, deliverables, constraints, ownership) and the compiled BUILD RULES. |
+| `PUT /brief` | Body `{goal, deliverables[], constraints[], ownership[]?, notes?, author?}` or freeform `{text}`. Stores the brief and compiles explicit `rules` (`in_scope`, `out_of_scope`, `artifacts`, `definition_of_done`, `conventions`, `ownership`, `source: "brief"`). An explicit `rules` object in the same body wins. Returns `{ok, brief, rules}`. |
+| `GET /rules` | `{ok, rules}` (null until a brief or rules exist). |
+| `PUT /rules` | Body is the rules object (or `{"rules": {...}}`, or a brief shape which compiles). Host AI can refine the rules here. Returns `{ok, rules}`. |
+| `POST /scope/check` | Body `{proposal, rationale?}`. Returns `{ok, verdict: "in_scope"|"out_of_scope"|"needs_explanation", reason, recorded, accepted, matched[], proposal, rationale}`. `needs_explanation` = unrelated work rejected, asks HOW it relates; a supplied rationale is recorded, checked against the rules, accepted only if it passes, else rejected again as `out_of_scope`. Explicit `out_of_scope` rules (e.g. "No telemetry") cannot be overridden by an explanation. |
+| `GET /scope/log` | Token-protected. Last 100 recorded checks (`{ok, count, log[]}`), newest first. |
+
+Every `/brief`, `/rules` and `/scope` mutation is token-protected, persisted to
+`~/.local/share/lobby/hub/state.json` (override `--state-file`), and `POST /ask`
+automatically prepends the HOST BRIEF + BUILD RULES + SCOPE GATE block to the group question.
+
+### Join from anywhere (invite links + public URL)
+
+Invite links carry the hub URL **and** the token: `https://<public-host>/?token=<TOKEN>`.
+`GET /invite` (with `X-Lobby-Token`) returns that link; `lobby join <invite>` prints the worker
+command; the Rust Lobby screen accepts the invite URL/token in its **Join from anywhere** field.
+
+`lobby-hub` binds loopback and the tunnel runs **on the host**, reaching `127.0.0.1:8790` (the
+host nftables policy only allows `lo` and `tailscale0`, so a tunnel in a container or binding
+`0.0.0.0` will not be reachable):
+
+```sh
+# 1. Hub on loopback only, advertising the public URL
+TOKEN="$(openssl rand -hex 16)"
+lobby-hub --bind 127.0.0.1 --port 8790 --token "$TOKEN" \
+  --public-url "https://$(tailscale status --json | jq -r .Self.DNSName | sed 's/\.$//')"
+
+# 2a. Tailscale serve — reaches the hub over the tailnet, TLS terminated by tailscaled
+sudo tailscale serve --bg --https=8790 http://127.0.0.1:8790
+#    (older tailscale: sudo tailscale serve --bg http://127.0.0.1:8790)
+
+# 2b. OR cloudflared quick tunnel — public URL printed as https://<random>.trycloudflare.com
+cloudflared tunnel --url http://127.0.0.1:8790
+#    Named tunnel: put `ingress: [{hostname: lobby.example.com, service: http://127.0.0.1:8790}]`
+#    in ~/.cloudflared/config.yml and run `cloudflared tunnel run <name>`.
+#    Run cloudflared on the host (host network), never in a container that cannot see host lo.
+
+# 3. Invite link, then the joiner's worker command
+curl -fsS http://127.0.0.1:8790/invite -H "X-Lobby-Token: $TOKEN"
+# => {"ok":true,"invite":"https://<public-host>/?token=...","...":"..."}
+lobby join 'https://<public-host>/?token=...'
+```
+
+The hub intentionally has no public bind requirement: `tailscale serve` / `cloudflared` own TLS
+and the public hostname, and both forward to `127.0.0.1:8790` from the host itself.
 
 Status codes: `400` validation, `401` token required/wrong, `413` body > 16 KiB, `503` lobby or
 `lobby group` missing (with `"error":"lobby group not installed yet — build lobby-multiplayer-rs"`),

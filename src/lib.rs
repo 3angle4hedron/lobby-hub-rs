@@ -15,6 +15,7 @@ pub mod extract;
 pub mod json;
 pub mod lobby;
 pub mod receipts;
+pub mod scope;
 pub mod server;
 pub mod validate;
 

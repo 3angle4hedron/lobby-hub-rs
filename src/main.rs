@@ -22,10 +22,13 @@ fn print_help() {
     println!("  --lobby-bin PATH     Path to the `lobby` binary (default: $LOBBY_BIN, then PATH, ~/.local/bin)");
     println!("  --receipts-dir DIR   Group receipts directory (default ~/.local/share/lobby/group-receipts)");
     println!("  --profiles-dir DIR   Hermes profiles directory (default ~/.hermes/profiles)");
+    println!("  --public-url URL     Public URL behind tailscale serve / cloudflared (invite links use it)");
+    println!("  --state-file FILE    Brief / rules / scope log file (default ~/.local/share/lobby/hub/state.json)");
     println!("  -h, --help           Print this help");
     println!("  -V, --version        Print the version");
     println!();
-    println!("Routes: GET /, GET /health, GET /api/group, GET /api/receipts, POST /ask");
+    println!("Routes: GET /, GET /health, GET /invite, GET/PUT /brief, GET/PUT /rules, POST /scope/check, GET /scope/log,");
+    println!("        GET /api/group, GET /api/receipts, POST /ask");
 }
 
 fn next_value(args: &mut impl Iterator<Item = String>, flag: &str) -> String {
@@ -68,6 +71,8 @@ fn main() {
             "--lobby-bin" => cfg.lobby_bin = Some(PathBuf::from(next_value(&mut args, "--lobby-bin"))),
             "--receipts-dir" => cfg.receipts_dir = PathBuf::from(next_value(&mut args, "--receipts-dir")),
             "--profiles-dir" => cfg.profiles_dir = PathBuf::from(next_value(&mut args, "--profiles-dir")),
+            "--public-url" => cfg.public_url = next_value(&mut args, "--public-url").trim().trim_end_matches('/').to_string(),
+            "--state-file" => cfg.state_file = PathBuf::from(next_value(&mut args, "--state-file")),
             "-h" | "--help" => {
                 print_help();
                 return;
@@ -92,7 +97,21 @@ fn main() {
         }
     };
     let actual = listener.local_addr().map(|a| a.to_string()).unwrap_or_else(|_| addr.clone());
+    if cfg.port == 0 {
+        if let Ok(p) = listener.local_addr().map(|a| a.port()) {
+            cfg.port = p;
+        }
+    }
+    {
+        let loaded = lobby_hub::scope::load_state(&cfg.state_file);
+        if let Ok(mut st) = cfg.hub_state.lock() {
+            *st = loaded;
+        }
+    }
     println!("lobby-hub {VERSION} listening on http://{actual}/");
+    if !cfg.public_url.is_empty() {
+        println!("lobby-hub public URL: {}", cfg.public_url);
+    }
     let cfg = Arc::new(cfg);
     for stream in listener.incoming() {
         match stream {

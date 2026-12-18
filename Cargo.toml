@@ -2,7 +2,7 @@
 name = "lobby-hub"
 version = "0.1.0"
 edition = "2021"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 description = "Lobby Group hub: a tiny zero-dependency Rust HTTP server that runs `lobby group ask` for the Hermes desktop app and the phone."
 repository = "https://github.com/hunterlaidlawwork/lobby-hub-rs"
 readme = "README.md"

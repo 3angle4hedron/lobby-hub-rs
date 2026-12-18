@@ -198,8 +198,8 @@ error text). Rebuild and install:
 ```sh
 cd ~/Projects/powerkit-android/android
 ./build-apk.sh
-adb -s R5CY425BGGX install -r build/powerkit-android.apk
-adb -s R5CY425BGGX shell monkey -p dev.hunter.powerkit -c android.intent.category.LAUNCHER 1
+adb -s <device-serial> install -r build/powerkit-android.apk
+adb -s <device-serial> shell monkey -p dev.hunter.powerkit -c android.intent.category.LAUNCHER 1
 ```
 
 The host must reach the hub's LAN or Tailscale IP (`100.76.227.103` on the development machine).

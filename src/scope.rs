@@ -774,7 +774,7 @@ mod tests {
             r#"{
               "goal": "Build a lobby scope gate",
               "deliverables": ["PUT/GET /brief and /rules endpoints on the hub", "scope gate rejects unrelated work"],
-              "constraints": ["No telemetry or analytics", "use Rust std only", "eni touches src/server.rs", "verify with cargo test"]
+              "constraints": ["No telemetry or analytics", "use Rust std only", "alpha touches src/server.rs", "verify with cargo test"]
             }"#,
         )
         .unwrap()

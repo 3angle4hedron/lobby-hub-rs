@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn args_are_exact() {
         let r = parse_ask_json(
-            r#"{"question":"ship it?","users":3,"profiles":["eni","researcher"],"effort":"high","max_profiles":2}"#,
+            r#"{"question":"ship it?","users":3,"profiles":["alpha","researcher"],"effort":"high","max_profiles":2}"#,
         )
         .unwrap();
         assert_eq!(
@@ -182,7 +182,7 @@ mod tests {
                 "--users",
                 "3",
                 "--profiles",
-                "eni,researcher",
+                "alpha,researcher",
                 "--max-profiles",
                 "2",
                 "--effort",

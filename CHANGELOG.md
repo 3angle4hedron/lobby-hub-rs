@@ -42,7 +42,7 @@ dashboard and on the phone.
 - **Phone companion**: `powerkit-android` Android app (Rust/egui) gains a **Lobby Group** screen:
   shared host, lobby port 8790, question field, users stepper, effort selector, **Ask group**
   (`POST /ask` with `profiles: "auto"`), result summary + receipt. Rebuilt with
-  `android/build-apk.sh`, installed on `R5CY425BGGX` and verified with a real group answer.
+  `android/build-apk.sh`, installed on a Galaxy S25 and verified with a real group answer.
 - **Tests**: 31 (24 unit + 7 integration against the real binary over TCP with fake `lobby`
   shell scripts covering argv exactness/shell-injection, validation, token gate, receipts
   escaping, timeout, failure, non-JSON output, CORS/404).

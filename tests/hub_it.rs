@@ -48,7 +48,7 @@ fn write_script(path: &Path, body: &str) {
 
 fn spawn_hub(dir: &Path, lobby: &Path, extra: &[&str], timeout: &str) -> Hub {
     let profiles = dir.join("profiles");
-    fs::create_dir_all(profiles.join("eni")).unwrap();
+    fs::create_dir_all(profiles.join("alpha")).unwrap();
     fs::create_dir_all(profiles.join("researcher")).unwrap();
     fs::create_dir_all(profiles.join("Bad Name")).unwrap();
     fs::write(profiles.join("not-a-dir"), "x").unwrap();
@@ -122,7 +122,7 @@ fn lobby_working(dir: &Path, args_file: &Path) -> PathBuf {
         &format!(
             "#!/bin/sh\nif [ \"$1\" = group ] && [ \"$2\" = --help ]; then exit 0; fi\n\
              if [ \"$1\" = group ] && [ \"$2\" = ask ]; then\n  : > '{af}'\n  for a in \"$@\"; do printf '%s\\n' \"$a\" >> '{af}'; done\n  \
-             printf '%s\\n' '{{\"dry_run\":false,\"question\":\"ship it\",\"users\":3,\"effort_plan\":{{\"global_effort\":\"high\",\"requested_effort\":\"high\",\"k\":2,\"selected\":[{{\"profile\":\"eni\",\"score\":7,\"effort\":\"high\"}},{{\"profile\":\"researcher\",\"score\":5,\"effort\":\"medium\"}}]}},\"selected\":[{{\"profile\":\"eni\",\"effort\":\"high\",\"score\":7,\"ok\":true,\"answer\":\"yes <b>bold</b>\",\"answer_excerpt\":\"yes <b>bold</b>\",\"peer_findings\":[{{\"from\":\"eni\",\"to\":\"researcher\",\"question\":\"inner?\",\"ok\":true,\"excerpt\":\"inner answer\"}}]}},{{\"profile\":\"researcher\",\"effort\":\"medium\",\"score\":5,\"ok\":true,\"answer\":\"details\",\"answer_excerpt\":\"details\",\"peer_findings\":[]}}],\"peer_asks\":[{{\"from\":\"eni\",\"to\":\"researcher\",\"question\":\"why?\",\"ok\":true,\"excerpt\":\"because\"}}],\"chair\":{{\"profile\":\"default\",\"ok\":true,\"answer\":\"ship it\",\"error\":null}},\"errors\":[],\"receipt\":\"/tmp/group-receipt.json\"}}'\n  exit 0\nfi\nexit 2\n"
+             printf '%s\\n' '{{\"dry_run\":false,\"question\":\"ship it\",\"users\":3,\"effort_plan\":{{\"global_effort\":\"high\",\"requested_effort\":\"high\",\"k\":2,\"selected\":[{{\"profile\":\"alpha\",\"score\":7,\"effort\":\"high\"}},{{\"profile\":\"researcher\",\"score\":5,\"effort\":\"medium\"}}]}},\"selected\":[{{\"profile\":\"alpha\",\"effort\":\"high\",\"score\":7,\"ok\":true,\"answer\":\"yes <b>bold</b>\",\"answer_excerpt\":\"yes <b>bold</b>\",\"peer_findings\":[{{\"from\":\"alpha\",\"to\":\"researcher\",\"question\":\"inner?\",\"ok\":true,\"excerpt\":\"inner answer\"}}]}},{{\"profile\":\"researcher\",\"effort\":\"medium\",\"score\":5,\"ok\":true,\"answer\":\"details\",\"answer_excerpt\":\"details\",\"peer_findings\":[]}}],\"peer_asks\":[{{\"from\":\"alpha\",\"to\":\"researcher\",\"question\":\"why?\",\"ok\":true,\"excerpt\":\"because\"}}],\"chair\":{{\"profile\":\"default\",\"ok\":true,\"answer\":\"ship it\",\"error\":null}},\"errors\":[],\"receipt\":\"/tmp/group-receipt.json\"}}'\n  exit 0\nfi\nexit 2\n"
         ),
     );
     p
@@ -136,7 +136,7 @@ const WORKING_EXPECTED: &[&str] = &[
     "--users",
     "3",
     "--profiles",
-    "eni,researcher",
+    "alpha,researcher",
     "--max-profiles",
     "2",
     "--effort",
@@ -161,7 +161,7 @@ fn health_and_page_work_without_lobby_group() {
     assert_eq!(page.status, 200);
     assert!(page.body.contains("<title>Lobby Group</title>"));
     assert!(page.body.contains("Ask the group"));
-    assert!(page.body.contains("value=\"eni\""));
+    assert!(page.body.contains("value=\"alpha\""));
     assert!(page.body.contains("value=\"researcher\""));
     assert!(!page.body.contains("Bad Name"));
     assert!(page.headers.contains("content-security-policy: default-src 'self'"));
@@ -196,19 +196,19 @@ fn ask_runs_lobby_with_exact_argv_and_no_shell() {
     let health = http(hub.port, "GET", "/health", &[], None);
     assert!(health.body.contains("\"lobby_group_available\":true"));
 
-    let body = r#"{"question":"  ship it? $(touch PWNED) 'quoted'  ","users":3,"profiles":["eni","researcher"],"effort":"high","max_profiles":2}"#;
+    let body = r#"{"question":"  ship it? $(touch PWNED) 'quoted'  ","users":3,"profiles":["alpha","researcher"],"effort":"high","max_profiles":2}"#;
     let r = http(hub.port, "POST", "/ask", &[("Content-Type", "application/json")], Some(body));
     assert_eq!(r.status, 200, "{}", r.body);
     let v = json::parse(&r.body).unwrap();
     assert_eq!(v.get("ok").and_then(Json::as_bool), Some(true));
     let summary = v.get("summary").and_then(Json::as_str).unwrap();
     assert!(
-        summary.contains("Plan — profiles: eni, researcher · score: eni=7, researcher=5 · effort: high"),
+        summary.contains("Plan — profiles: alpha, researcher · score: alpha=7, researcher=5 · effort: high"),
         "{summary}"
     );
-    assert!(summary.contains("Answer — eni [high]\n  yes <b>bold</b>"), "{summary}");
+    assert!(summary.contains("Answer — alpha [high]\n  yes <b>bold</b>"), "{summary}");
     assert!(summary.contains("Answer — researcher [medium]\n  details"), "{summary}");
-    assert!(summary.contains("Peer ask — eni → researcher: why?\n  Answer: because"), "{summary}");
+    assert!(summary.contains("Peer ask — alpha → researcher: why?\n  Answer: because"), "{summary}");
     assert!(summary.contains("Chair verdict (default) — ship it"), "{summary}");
     assert!(summary.contains("Receipt — /tmp/group-receipt.json"), "{summary}");
     assert_eq!(v.get("receipt").and_then(Json::as_str), Some("/tmp/group-receipt.json"));
@@ -227,7 +227,7 @@ fn ask_runs_lobby_with_exact_argv_and_no_shell() {
     let r = http(
         hub.port,
         "GET",
-        "/api/group?question=what+is+up%3F&users=2&profiles=eni&effort=low&max_profiles=1",
+        "/api/group?question=what+is+up%3F&users=2&profiles=alpha&effort=low&max_profiles=1",
         &[],
         None,
     );
@@ -245,7 +245,7 @@ fn ask_runs_lobby_with_exact_argv_and_no_shell() {
             "--users",
             "2",
             "--profiles",
-            "eni",
+            "alpha",
             "--max-profiles",
             "1",
             "--effort",
@@ -494,7 +494,7 @@ fn brief_rules_scope_gate_and_invite_contract() {
     let brief = r#"{
       "goal": "Build a lobby scope gate",
       "deliverables": ["PUT and GET /brief and /rules endpoints", "scope gate rejects unrelated work"],
-      "constraints": ["No telemetry or analytics", "use Rust std only", "eni touches src/server.rs"]
+      "constraints": ["No telemetry or analytics", "use Rust std only", "alpha touches src/server.rs"]
     }"#;
     let r = http(hub.port, "PUT", "/brief", &auth, Some(brief));
     assert_eq!(r.status, 200, "{}", r.body);
@@ -579,7 +579,7 @@ fn brief_rules_scope_gate_and_invite_contract() {
     assert!(lv.get("count").and_then(Json::as_i64).unwrap() >= 3, "{}", r.body);
 
     // PUT /rules replaces rules explicitly (host AI refined them).
-    let explicit = r#"{"goal":"Refined goal","in_scope":["only the refined widget"],"out_of_scope":["No billing code"],"artifacts":["src/widget.rs"],"definition_of_done":["cargo test passes"],"conventions":["Rust only"],"ownership":["eni touches src/widget.rs"]}"#;
+    let explicit = r#"{"goal":"Refined goal","in_scope":["only the refined widget"],"out_of_scope":["No billing code"],"artifacts":["src/widget.rs"],"definition_of_done":["cargo test passes"],"conventions":["Rust only"],"ownership":["alpha touches src/widget.rs"]}"#;
     let r = http(hub.port, "PUT", "/rules", &auth, Some(explicit));
     assert_eq!(r.status, 200, "{}", r.body);
     let rv = json::parse(&r.body).unwrap();

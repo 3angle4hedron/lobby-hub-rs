@@ -47,7 +47,7 @@ fn profile_names(v: &Json) -> Option<String> {
     }
 }
 
-/// Per-profile scores (`eni=7, researcher=5`) from `selected`, or a scalar score.
+/// Per-profile scores (`alpha=7, researcher=5`) from `selected`, or a scalar score.
 fn score_summary(v: &Json) -> Option<String> {
     if let Some(arr) = v.as_array() {
         let parts: Vec<String> = arr
@@ -260,16 +260,16 @@ mod tests {
     #[test]
     fn summarizes_known_flat_shape() {
         let v = parse(
-            r#"{"plan":{"profiles":["eni","researcher"],"score":7,"effort":"high"},
-                "answers":[{"profile":"eni","effort":"high","answer":"yes"}],
-                "peer_asks":[{"from":"eni","to":"researcher","question":"why?","answer":"because"}],
+            r#"{"plan":{"profiles":["alpha","researcher"],"score":7,"effort":"high"},
+                "answers":[{"profile":"alpha","effort":"high","answer":"yes"}],
+                "peer_asks":[{"from":"alpha","to":"researcher","question":"why?","answer":"because"}],
                 "chair":{"verdict":"ship it"},"receipt_path":"/tmp/r.json"}"#,
         )
         .unwrap();
         let s = summarize(&v);
-        assert!(s.contains("Plan — profiles: eni, researcher · score: 7 · effort: high"), "{s}");
-        assert!(s.contains("Answer — eni [high]\n  yes"), "{s}");
-        assert!(s.contains("Peer ask — eni → researcher: why?\n  Answer: because"), "{s}");
+        assert!(s.contains("Plan — profiles: alpha, researcher · score: 7 · effort: high"), "{s}");
+        assert!(s.contains("Answer — alpha [high]\n  yes"), "{s}");
+        assert!(s.contains("Peer ask — alpha → researcher: why?\n  Answer: because"), "{s}");
         assert!(s.contains("Chair verdict — ship it"), "{s}");
         assert!(s.contains("Receipt — /tmp/r.json"), "{s}");
     }

@@ -42,8 +42,8 @@ elif args[:2] == ["group", "ask"]:
     print(json.dumps({
         "question": "q",
         "users": 2,
-        "effort_plan": {"global_effort": "low", "selected": [{"profile": "eni", "score": 7, "effort": "low"}]},
-        "selected": [{"profile": "eni", "effort": "low", "ok": True, "ms": 1200, "answer_excerpt": "Hi"}],
+        "effort_plan": {"global_effort": "low", "selected": [{"profile": "alpha", "score": 7, "effort": "low"}]},
+        "selected": [{"profile": "alpha", "effort": "low", "ok": True, "ms": 1200, "answer_excerpt": "Hi"}],
         "peer_asks": [],
         "chair": {"profile": "default", "verdict": "Agreed"},
         "receipt": "/tmp/r.json",
@@ -107,7 +107,7 @@ class LobbyApiTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             self.mod.ask({"question": "hi", "profiles": "Bad Profile!"})
 
-        out = self.mod.ask({"question": "  what now?  ", "users": 2, "effort": "low", "profiles": "eni,researcher", "until_done": True})
+        out = self.mod.ask({"question": "  what now?  ", "users": 2, "effort": "low", "profiles": "alpha,researcher", "until_done": True})
         self.assertTrue(out["ok"], out)
         self.assertEqual(out["receipt"], "/tmp/r.json")
         self.assertEqual(out["result"]["chair"]["verdict"], "Agreed")
@@ -119,7 +119,7 @@ class LobbyApiTests(unittest.TestCase):
                 "--question", "what now?",
                 "--users", "2",
                 "--effort", "low",
-                "--profiles", "eni,researcher",
+                "--profiles", "alpha,researcher",
                 "--until-done",
                 "--json",
             ],

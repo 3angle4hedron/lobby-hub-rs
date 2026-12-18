@@ -290,7 +290,7 @@ mod tests {
 
     #[test]
     fn profile_names() {
-        assert!(valid_profile_name("eni"));
+        assert!(valid_profile_name("alpha"));
         assert!(valid_profile_name("repo-engineer_2"));
         assert!(!valid_profile_name(""));
         assert!(!valid_profile_name("Eni"));
@@ -312,19 +312,19 @@ mod tests {
     #[test]
     fn parses_json_full() {
         let r = parse_ask_json(
-            r#"{"question":"q","users":3,"profiles":["eni","researcher"],"effort":"HIGH","max_profiles":4}"#,
+            r#"{"question":"q","users":3,"profiles":["alpha","researcher"],"effort":"HIGH","max_profiles":4}"#,
         )
         .unwrap();
         assert_eq!(r.users, 3);
-        assert_eq!(r.profiles, Profiles::List(vec!["eni".into(), "researcher".into()]));
+        assert_eq!(r.profiles, Profiles::List(vec!["alpha".into(), "researcher".into()]));
         assert_eq!(r.effort, "high");
         assert_eq!(r.max_profiles, Some(4));
     }
 
     #[test]
     fn profiles_csv_and_empty() {
-        let r = parse_ask_json(r#"{"question":"q","profiles":"eni, researcher,eni"}"#).unwrap();
-        assert_eq!(r.profiles, Profiles::List(vec!["eni".into(), "researcher".into()]));
+        let r = parse_ask_json(r#"{"question":"q","profiles":"alpha, researcher,alpha"}"#).unwrap();
+        assert_eq!(r.profiles, Profiles::List(vec!["alpha".into(), "researcher".into()]));
         let all = parse_ask_json(r#"{"question":"q","profiles":"all"}"#).unwrap();
         assert_eq!(all.profiles, Profiles::All);
         let all2 = parse_ask_json(r#"{"question":"q","profiles":["ALL"]}"#).unwrap();
@@ -356,10 +356,10 @@ mod tests {
 
     #[test]
     fn parses_query() {
-        let r = parse_ask_query("question=what+is+up%3F&users=2&profiles=eni&effort=low&max_profiles=3").unwrap();
+        let r = parse_ask_query("question=what+is+up%3F&users=2&profiles=alpha&effort=low&max_profiles=3").unwrap();
         assert_eq!(r.question, "what is up?");
         assert_eq!(r.users, 2);
-        assert_eq!(r.profiles, Profiles::List(vec!["eni".into()]));
+        assert_eq!(r.profiles, Profiles::List(vec!["alpha".into()]));
         assert_eq!(r.effort, "low");
         assert_eq!(r.max_profiles, Some(3));
         assert!(parse_ask_query("users=2").is_err());

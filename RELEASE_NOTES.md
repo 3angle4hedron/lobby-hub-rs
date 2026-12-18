@@ -25,8 +25,8 @@ Desktop, the web dashboard and on the phone.
   screen: question, users stepper, effort, **Ask group** → `POST :8790/ask`, summary and
   receipt. Built and verified on a Galaxy S25.
 - **Verified.** Real `/ask` on the development machine: HTTP 200 in **27.935 s**, 1,408 bytes,
-  receipt `~/.local/share/lobby/group-receipts/20261218T082246Z-e65dfc17.json`. Phone real
-  `cargo test --workspace`: 31 passing tests.
+  receipt `~/.local/share/lobby/group-receipts/20261218T082246Z-e65dfc17.json`. Phone ask verified on the
+  Galaxy S25; `cargo test --workspace`: 31 passing tests.
 
 Install (Linux):
 

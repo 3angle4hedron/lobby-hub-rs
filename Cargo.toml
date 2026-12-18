@@ -1,0 +1,25 @@
+[package]
+name = "lobby-hub"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Lobby Group hub: a tiny zero-dependency Rust HTTP server that runs `lobby group ask` for the Hermes desktop app and the phone."
+repository = "https://github.com/hunterlaidlawwork/lobby-hub-rs"
+readme = "README.md"
+keywords = ["hermes", "lobby", "group", "hub", "rust"]
+categories = ["command-line-utilities", "web-programming::http-server"]
+
+[[bin]]
+name = "lobby-hub"
+path = "src/main.rs"
+
+[lib]
+name = "lobby_hub"
+path = "src/lib.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
+codegen-units = 1

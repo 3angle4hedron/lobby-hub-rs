@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Lobby Group</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 18px 14px 48px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: radial-gradient(circle at 20% 0%, #16324a 0%, #0b1220 45%, #070b12 100%);
+    color: #e8eef7; min-height: 100vh;
+  }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.65rem; margin: 6px 0 2px; letter-spacing: -0.01em; }
+  .sub { color: #8fa3bd; font-size: 0.95rem; margin: 0 0 18px; line-height: 1.45; }
+  form.card, section.card, .panel {
+    background: #101a2b; border: 1px solid #24354c; border-radius: 16px;
+    padding: 14px; margin: 0 0 14px;
+  }
+  label.field { display: block; font-size: 0.85rem; color: #a9bdd6; margin: 10px 0 5px; font-weight: 600; }
+  textarea, input[type=number], select {
+    width: 100%; font-size: 16px; color: #eef4fc; background: #0a111c;
+    border: 1px solid #2b3d55; border-radius: 12px; padding: 12px;
+    font-family: inherit; outline: none;
+  }
+  textarea { min-height: 120px; resize: vertical; line-height: 1.45; }
+  textarea:focus, input:focus, select:focus { border-color: #4c8fd6; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row > * { flex: 1 1 150px; min-width: 0; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+  .check {
+    display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px;
+    border: 1px solid #2b3d55; border-radius: 999px; background: #0d1625;
+    font-size: 0.88rem; cursor: pointer;
+  }
+  .check input { width: 18px; height: 18px; accent-color: #4c8fd6; }
+  .check.all { border-color: #4c8fd6; background: #13263c; font-weight: 600; }
+  .note { color: #8fa3bd; font-size: 0.84rem; margin: 6px 0 0; }
+  button.ask {
+    width: 100%; min-height: 60px; margin-top: 16px; padding: 14px 18px; border-radius: 14px;
+    border: 1px solid #2b5d8f; background: linear-gradient(180deg, #2568a8 0%, #1c4f82 100%);
+    color: #fff; font-size: 1.08rem; font-weight: 700; cursor: pointer;
+  }
+  button.ask:active { transform: scale(0.99); }
+  button.ask[disabled] { opacity: 0.55; cursor: wait; }
+  .status { color: #a9bdd6; font-size: 0.9rem; margin: 10px 0 0; min-height: 1.2em; }
+  h2 { font-size: 1.02rem; margin: 0 0 10px; }
+  .empty-result { color: #8fa3bd; font-size: 0.9rem; }
+  .plan-row { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px dashed #24354c; font-size: 0.9rem; }
+  .plan-row:last-child { border-bottom: 0; }
+  .plan-row .k { color: #8fa3bd; }
+  .plan-row .v { color: #eef4fc; text-align: right; word-break: break-word; }
+  .answer { border: 1px solid #24354c; border-radius: 12px; padding: 12px; margin: 0 0 10px; background: #0d1625; }
+  .answer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .profile-name { font-weight: 700; font-size: 0.98rem; word-break: break-word; }
+  .badge { font-size: 0.72rem; padding: 3px 9px; border-radius: 999px; background: #1c3a57; color: #9fc8ef; border: 1px solid #2b5d8f; white-space: nowrap; }
+  .answer-body, .peer-body { white-space: pre-wrap; word-break: break-word; font-size: 0.9rem; line-height: 1.5; color: #d7e3f2; }
+  .peer { border: 1px solid #24354c; border-radius: 12px; padding: 12px; margin: 0 0 10px; background: #0d1625; }
+  .peer-route { font-weight: 650; font-size: 0.92rem; margin-bottom: 4px; color: #9fc8ef; }
+  .peer-q { color: #8fa3bd; font-size: 0.84rem; margin-bottom: 4px; white-space: pre-wrap; word-break: break-word; }
+  .verdict { white-space: pre-wrap; word-break: break-word; font-size: 0.93rem; line-height: 1.5; }
+  .receipt { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; color: #9fc8ef; word-break: break-all; margin-top: 8px; }
+  pre.raw { background: #0a111c; border: 1px solid #24354c; border-radius: 12px; padding: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-size: 0.82rem; line-height: 1.45; color: #cfe0f3; margin: 0; }
+  .error { color: #f0a7a0; background: #2a1718; border: 1px solid #6a3330; border-radius: 12px; padding: 12px; font-size: 0.9rem; white-space: pre-wrap; word-break: break-word; }
+  ul.receipts { list-style: none; margin: 0; padding: 0; }
+  ul.receipts li { padding: 9px 0; border-bottom: 1px dashed #24354c; font-size: 0.84rem; }
+  ul.receipts li:last-child { border-bottom: 0; }
+  ul.receipts li.empty { color: #8fa3bd; }
+  .rtop { display: flex; justify-content: space-between; gap: 10px; }
+  .rname { color: #d7e3f2; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+  .rtime { color: #64778f; white-space: nowrap; font-size: 0.76rem; }
+  .rprev { color: #8fa3bd; margin-top: 2px; word-break: break-word; }
+  footer { color: #64778f; font-size: 0.78rem; margin-top: 22px; line-height: 1.5; }
+  footer code { color: #9fc8ef; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lobby Group</h1>
+  <p class="sub">Ask a group of Hermes profiles. The hub runs <code>lobby group ask</code>, shows the plan, every answer, peer questions, the chair verdict and the receipt path.</p>
+
+  <form id="ask-form" class="card" method="post" action="/ask">
+    <label class="field" for="question">Question</label>
+    <textarea id="question" name="question" maxlength="4000" placeholder="What should the group work out?" required></textarea>
+
+    <div class="row">
+      <div>
+        <label class="field" for="users">People / agents active</label>
+        <input id="users" name="users" type="number" min="1" max="64" step="1" value="1" inputmode="numeric">
+      </div>
+      <div>
+        <label class="field" for="effort">Effort</label>
+        <select id="effort" name="effort">
+          <option value="auto" selected>auto</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+        </select>
+      </div>
+      <div>
+        <label class="field" for="max_profiles">Max profiles (optional)</label>
+        <input id="max_profiles" name="max_profiles" type="number" min="1" max="32" step="1" placeholder="auto" inputmode="numeric">
+      </div>
+    </div>
+
+    <label class="field">Profiles</label>
+    <label class="check all"><input type="checkbox" id="all" checked> All profiles</label>
+    {{PROFILES}}
+
+    <button class="ask" id="ask-btn" type="submit">Ask the group</button>
+    <div class="status" id="status" role="status"></div>
+  </form>
+
+  <section class="card" id="result-card" aria-live="polite">
+    <h2>Result</h2>
+    <div id="result"><p class="empty-result">No answer yet. Type a question and tap “Ask the group”.</p></div>
+  </section>
+
+  <section class="card">
+    <h2>Recent receipts</h2>
+    <ul class="receipts" id="receipts">{{RECEIPTS}}</ul>
+  </section>
+
+  <footer>
+    lobby-hub &middot; Rust server &middot; receipts: <code>{{RECEIPTS_DIR}}</code><br>
+    Same page lives in Hermes Desktop (Lobby), the web dashboard (/lobby) and on the phone.
+  </footer>
+</main>
+<script>
+(function () {
+  "use strict";
+  var TOKEN = "{{TOKEN_JS}}";
+  var form = document.getElementById("ask-form");
+  var qEl = document.getElementById("question");
+  var usersEl = document.getElementById("users");
+  var effortEl = document.getElementById("effort");
+  var maxEl = document.getElementById("max_profiles");
+  var allEl = document.getElementById("all");
+  var btn = document.getElementById("ask-btn");
+  var statusEl = document.getElementById("status");
+  var resultEl = document.getElementById("result");
+  var receiptsEl = document.getElementById("receipts");
+
+  function authHeaders(extra) {
+    var h = extra || {};
+    if (TOKEN) h["X-Lobby-Token"] = TOKEN;
+    return h;
+  }
+
+  function syncProfiles() {
+    var boxes = document.querySelectorAll('input[name="profile"]');
+    for (var i = 0; i < boxes.length; i++) {
+      boxes[i].disabled = allEl.checked;
+      if (allEl.checked) boxes[i].checked = false;
+    }
+  }
+  allEl.addEventListener("change", syncProfiles);
+  syncProfiles();
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+
+  function txt(v) {
+    if (v === undefined || v === null) return "";
+    if (typeof v === "string") return v;
+    if (Array.isArray(v)) return v.map(txt).join(", ");
+    if (typeof v === "object") return JSON.stringify(v);
+    return String(v);
+  }
+
+  function first(obj, keys) {
+    if (!obj || typeof obj !== "object") return undefined;
+    for (var i = 0; i < keys.length; i++) {
+      var v = obj[keys[i]];
+      if (v === undefined || v === null) continue;
+      if (typeof v === "string" && !v.trim()) continue;
+      if (Array.isArray(v) && v.length === 0) continue;
+      return v;
+    }
+    return undefined;
+  }
+
+  function showError(msg) {
+    resultEl.textContent = "";
+    resultEl.appendChild(el("div", "error", msg));
+    statusEl.textContent = "Failed";
+  }
+
+  function namesFrom(v) {
+    if (Array.isArray(v)) {
+      return v.map(function (it) {
+        if (it && typeof it === "object") return txt(it.profile !== undefined ? it.profile : it.name);
+        return txt(it);
+      }).filter(function (s) { return s && s.trim(); }).join(", ");
+    }
+    return txt(v);
+  }
+
+  function scoresFrom(v) {
+    if (Array.isArray(v)) {
+      var parts = [];
+      v.forEach(function (it) {
+        if (it && typeof it === "object" && it.profile !== undefined) {
+          parts.push(it.score !== undefined ? (txt(it.profile) + "=" + txt(it.score)) : txt(it.profile));
+        }
+      });
+      if (parts.length) return parts.join(", ");
+    }
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      var s = first(v, ["score", "total_score", "effort_score"]);
+      if (s !== undefined) return txt(s);
+    }
+    return "";
+  }
+
+  function planBlock(plan, root) {
+    if (!plan && !root) return null;
+    var rows = [];
+    var p = (plan && typeof plan === "object") ? plan : {};
+    var selected = first(p, ["selected", "profiles", "selected_profiles", "selectedProfiles", "chosen", "seats"]);
+    if (selected === undefined && root) selected = first(root, ["selected", "profiles"]);
+    var names = selected !== undefined ? namesFrom(selected) : "";
+    if (names) rows.push(["Selected profiles", names]);
+    var scores = selected !== undefined ? scoresFrom(selected) : "";
+    if (!scores) scores = scoresFrom(p);
+    if (!scores && root) scores = scoresFrom(first(root, ["selected"]));
+    if (scores) rows.push(["Score", scores]);
+    var effort = first(p, ["global_effort", "effort"]);
+    if (effort !== undefined) {
+      var req = first(p, ["requested_effort"]);
+      rows.push(["Effort", txt(effort) + (req !== undefined && txt(req) !== txt(effort) ? " (asked " + txt(req) + ")" : "")]);
+    }
+    var k = first(p, ["k"]);
+    if (k !== undefined) rows.push(["Seats (k)", txt(k)]);
+    if (!rows.length) return null;
+    var wrap = el("section", "panel");
+    wrap.appendChild(el("h2", null, "Plan"));
+    rows.forEach(function (r) {
+      var row = el("div", "plan-row");
+      row.appendChild(el("span", "k", r[0]));
+      row.appendChild(el("span", "v", r[1]));
+      wrap.appendChild(row);
+    });
+    return wrap;
+  }
+
+  function peerCard(p) {
+    var card = el("div", "peer");
+    var from = first(p, ["from", "asker", "profile_from", "source", "profile"]);
+    var to = first(p, ["to", "target", "profile_to", "dest", "recipient"]);
+    card.appendChild(el("div", "peer-route", (txt(from) || "?") + " → " + (txt(to) || "?")));
+    var q = first(p, ["question", "prompt", "ask", "text"]);
+    if (q !== undefined) card.appendChild(el("div", "peer-q", txt(q)));
+    var ans = first(p, ["answer", "excerpt", "reply", "response", "answer_text"]);
+    var err = first(p, ["error"]);
+    if (ans !== undefined) card.appendChild(el("div", "peer-body", txt(ans)));
+    else if (err !== undefined) card.appendChild(el("div", "peer-body error", txt(err)));
+    return card;
+  }
+
+  function answersBlock(answers, dryRun) {
+    if (!Array.isArray(answers) || !answers.length) return null;
+    var wrap = el("section", "panel");
+    wrap.appendChild(el("h2", null, "Answers"));
+    answers.forEach(function (a) {
+      var card = el("div", "answer");
+      var head = el("div", "answer-head");
+      var profile = first(a, ["profile", "agent", "name", "id"]);
+      head.appendChild(el("span", "profile-name", txt(profile) || "unknown profile"));
+      var effort = first(a, ["effort", "tier"]);
+      if (effort !== undefined) head.appendChild(el("span", "badge", txt(effort)));
+      card.appendChild(head);
+      var body = first(a, ["answer", "full", "text", "content", "response", "reply", "answer_excerpt", "excerpt"]);
+      var err = first(a, ["error"]);
+      if (body !== undefined) card.appendChild(el("div", "answer-body", txt(body)));
+      else if (err !== undefined) card.appendChild(el("div", "answer-body error", txt(err)));
+      else if (dryRun) card.appendChild(el("div", "answer-body", "(dry run — no answer)"));
+      else card.appendChild(el("div", "answer-body", JSON.stringify(a, null, 2)));
+      var findings = first(a, ["peer_findings", "peerAsks", "peer_asks"]);
+      if (Array.isArray(findings) && findings.length) {
+        var sub = el("div", "peer-findings");
+        var lab = el("div", "peer-q", "Peer findings from " + (txt(profile) || "this profile"));
+        sub.appendChild(lab);
+        findings.forEach(function (f) { sub.appendChild(peerCard(f)); });
+        card.appendChild(sub);
+      }
+      wrap.appendChild(card);
+    });
+    return wrap;
+  }
+
+  function peerBlock(asks) {
+    if (!Array.isArray(asks) || !asks.length) return null;
+    var wrap = el("section", "panel");
+    wrap.appendChild(el("h2", null, "Peer asks"));
+    asks.forEach(function (p) { wrap.appendChild(peerCard(p)); });
+    return wrap;
+  }
+
+  function chairBlock(chair) {
+    if (chair === undefined || chair === null) return null;
+    if (typeof chair === "object" && Object.keys(chair).length === 0) return null;
+    var text;
+    if (typeof chair === "string") text = chair;
+    else if (typeof chair === "object") {
+      var v = first(chair, ["verdict", "answer", "text", "summary", "content", "response", "decision", "error"]);
+      text = v !== undefined ? txt(v) : JSON.stringify(chair, null, 2);
+    } else text = txt(chair);
+    if (!text.trim()) return null;
+    var name = first(chair, ["profile"]);
+    var wrap = el("section", "panel");
+    wrap.appendChild(el("h2", null, "Chair verdict" + (name !== undefined ? " (" + txt(name) + ")" : "")));
+    wrap.appendChild(el("div", "verdict", text));
+    return wrap;
+  }
+
+  function errorsBlock(errors) {
+    if (!Array.isArray(errors) || !errors.length) return null;
+    var wrap = el("section", "panel");
+    wrap.appendChild(el("h2", null, "Errors"));
+    errors.forEach(function (e) { wrap.appendChild(el("div", "error", txt(e))); });
+    return wrap;
+  }
+
+  function renderResult(root, summary, topReceipt) {
+    resultEl.textContent = "";
+    if (typeof root === "string") {
+      resultEl.appendChild(el("pre", "raw", root));
+      return;
+    }
+    var used = 0;
+    root = root || {};
+    var dryRun = root.dry_run === true;
+    if (dryRun) {
+      resultEl.appendChild(el("div", "note", "Dry run — plan only, no profile calls."));
+    }
+    var plan = first(root, ["effort_plan", "plan", "planning"]);
+    var pb = planBlock(plan, root);
+    if (pb) { resultEl.appendChild(pb); used++; }
+
+    var ab = answersBlock(first(root, ["selected", "answers", "responses", "replies"]), dryRun);
+    if (ab) { resultEl.appendChild(ab); used++; }
+
+    var pe = peerBlock(first(root, ["peer_asks", "peerAsks", "peer_questions", "peerQuestions", "questions_asked"]));
+    if (pe) { resultEl.appendChild(pe); used++; }
+
+    var cb = chairBlock(first(root, ["chair", "chair_verdict", "chairVerdict", "verdict", "final"]));
+    if (cb) { resultEl.appendChild(cb); used++; }
+
+    var eb = errorsBlock(first(root, ["errors"]));
+    if (eb) { resultEl.appendChild(eb); used++; }
+
+    var receipt = topReceipt || txt(first(root, ["receipt", "receipt_path", "receiptPath"]));
+    if (used === 0) {
+      resultEl.appendChild(el("pre", "raw", summary && summary.trim() ? summary : JSON.stringify(root, null, 2)));
+    } else if (summary && summary.trim()) {
+      if (!receipt) {
+        var m = summary.match(/^Receipt — (.+)$/m);
+        if (m) receipt = m[1];
+      }
+    }
+    if (receipt && receipt.trim()) {
+      var rp = el("div", "receipt", "Receipt: " + receipt.trim());
+      resultEl.appendChild(rp);
+    }
+  }
+
+  function renderReceipts(items) {
+    receiptsEl.textContent = "";
+    if (!items || !items.length) {
+      receiptsEl.appendChild(el("li", "empty", "No receipts yet."));
+      return;
+    }
+    items.forEach(function (it) {
+      var li = el("li");
+      var top = el("div", "rtop");
+      top.appendChild(el("span", "rname", it.name));
+      top.appendChild(el("span", "rtime", it.modified_utc || ""));
+      li.appendChild(top);
+      if (it.preview) li.appendChild(el("div", "rprev", it.preview));
+      receiptsEl.appendChild(li);
+    });
+  }
+
+  function refreshReceipts() {
+    fetch("/api/receipts", { headers: authHeaders({}) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && Array.isArray(d.receipts)) renderReceipts(d.receipts); })
+      .catch(function () {});
+  }
+
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var question = qEl.value.trim();
+    if (!question) { showError("Type a question first."); return; }
+    var payload = {
+      question: question,
+      users: Number(usersEl.value) || 1,
+      effort: effortEl.value
+    };
+    if (allEl.checked) {
+      payload.profiles = "all";
+    } else {
+      var picked = [];
+      var boxes = document.querySelectorAll('input[name="profile"]:checked');
+      for (var i = 0; i < boxes.length; i++) picked.push(boxes[i].value);
+      if (!picked.length) { showError("Pick at least one profile, or tick All profiles."); return; }
+      payload.profiles = picked;
+    }
+    if (maxEl.value.trim()) payload.max_profiles = Number(maxEl.value);
+
+    btn.disabled = true;
+    statusEl.textContent = "Asking the group… this can take a few minutes.";
+    resultEl.textContent = "";
+    resultEl.appendChild(el("p", "empty-result", "Waiting for lobby group ask…"));
+
+    fetch("/ask", {
+      method: "POST",
+      headers: authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload)
+    })
+      .then(function (res) {
+        return res.json()
+          .catch(function () { return { ok: false, error: "hub returned a non-JSON response (HTTP " + res.status + ")" }; })
+          .then(function (data) { return { res: res, data: data }; });
+      })
+      .then(function (out) {
+        var data = out.data || {};
+        if (!out.res.ok || data.ok === false) {
+          showError(data.error || ("Request failed (HTTP " + out.res.status + ")"));
+          return;
+        }
+        statusEl.textContent = "Done";
+        renderResult(data.result !== undefined ? data.result : data, data.summary || "", data.receipt || "");
+        refreshReceipts();
+      })
+      .catch(function (err) {
+        showError("Request failed: " + (err && err.message ? err.message : String(err)));
+      })
+      .then(function () {
+        btn.disabled = false;
+      });
+  });
+})();
+</script>
+</body>
+</html>

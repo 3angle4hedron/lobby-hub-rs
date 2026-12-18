@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a security problem? Please do not open a public issue: use **Security → Report a vulnerability** (see SECURITY.md).
+        Please do not paste tokens, API keys or private paths if you want to keep them private; a redacted log is fine.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where did it happen
+      options:
+        - Browser page (GET /)
+        - Hermes Desktop plugin (Lobby)
+        - Web dashboard plugin (/lobby)
+        - Android app (Lobby Group)
+        - curl / API (/ask, /api/group, /health)
+        - install.sh / systemd
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `lobby-hub --version` and `lobby --version`
+      placeholder: lobby-hub 0.1.0 / lobby 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Distribution, Rust version, and whether `lobby group --help` works on the host
+      placeholder: Ubuntu 26.04, rustc stable, lobby group --help exits 0
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The request/command, what you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: curl output, `/health` JSON, journalctl lines or a screenshot (redact the token)
+      render: text

@@ -1,10 +1,27 @@
-# lobby-hub-rs
+<div align="center">
+
+<pre>
+█░░ █▀█ █▀▄ █▀▄ █░█ ░ █░█ █░█ █▀▄
+█▄▄ █▄█ █▄█ █▄█ ░█░ ░ █▀█ █▄█ █▄█
+</pre>
 
 **Ask a group of Hermes profiles from Hermes Desktop, the web dashboard and your phone.**
 
-<br>
+[![Rust](https://img.shields.io/badge/rust-2021-orange?style=flat-square&logo=rust&logoColor=white)](https://www.rust-lang.org)
+[![CI](https://img.shields.io/github/actions/workflow/status/hunterlaidlawwork/lobby-hub-rs/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/hunterlaidlawwork/lobby-hub-rs/actions/workflows/ci.yml)
+[![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![platform](https://img.shields.io/badge/platform-Linux-9aa7b4?style=flat-square&logo=linux&logoColor=white)](#requirements)
+[![Hermes](https://img.shields.io/badge/for-Hermes%20Agent-8a5cf6?style=flat-square)](https://hermes-agent.nousresearch.com/docs)
+[![Android](https://img.shields.io/badge/phone-Rust%20%2F%20egui-3ddc84?style=flat-square&logo=android&logoColor=white)](https://github.com/hunterlaidlawwork/powerkit-android)
+[![version](https://img.shields.io/badge/version-0.1.0-informational?style=flat-square)](https://github.com/hunterlaidlawwork/lobby-hub-rs/releases/latest)
 
-[![ci](https://img.shields.io/github/actions/workflow/status/hunterlaidlawwork/lobby-hub-rs/ci.yml?branch=main&label=ci)](https://github.com/hunterlaidlawwork/lobby-hub-rs/actions/workflows/ci.yml) [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) [![version 0.1.0](https://img.shields.io/badge/version-0.1.0-informational.svg)](https://github.com/hunterlaidlawwork/lobby-hub-rs/releases/latest)
+<img src="docs/img/web.png" width="320" alt="Lobby Group mobile-first page served by lobby-hub">
+
+</div>
+
+---
+
+## About
 
 `lobby-hub` is a zero-dependency Rust HTTP server on port **8790** that turns the installed
 [`lobby group ask`](https://github.com/hunterlaidlawwork/lobby-multiplayer-rs) logic into a
@@ -13,11 +30,31 @@ Android screen. It validates every field, runs the installed `lobby` binary with
 (never a shell), and shows the plan, each answer, peer asks, the chair verdict and the receipt
 path.
 
-![Lobby Group mobile-first page served by lobby-hub](docs/img/web.png)
-
 The page is plain HTML with inline CSS and a small inline script — no external assets, no
 framework. The same page lives in Hermes Desktop (sidebar **Lobby**), the web dashboard tab
 **Lobby** (after Kanban), and the Android app's **Lobby Group** screen.
+
+### What you get
+
+- **One `POST /ask`** — question, active users, chosen profiles, effort and max profiles; runs `lobby group ask --json` with an argv list, never a shell.
+- **Plan → answers → verdict → receipt** — the page shows the selected profiles and scores, each seat's answer, peer asks, the chair verdict and the receipt path; the last 5 receipts stay in the tab.
+- **Phone first** — one self-contained HTML document with inline CSS and a tiny inline script; no external assets, no framework.
+- **Everywhere you ask** — the same page embeds in Hermes Desktop (sidebar **Lobby**), the web dashboard tab **Lobby** (after Kanban) and the native Rust/egui Android screen.
+- **Token gate and strict validation** — every route except `/health` can require `--token`; body ≤ 16 KiB, question ≤ 4000 chars, users 1–64, profile names `^[a-z0-9_-]+$`.
+- **Fails loudly** — `400` validation, `401` token, `413` body, `503` when `lobby group` is missing, `502` lobby failure, `504` timeout (default 180 s).
+
+## Quick start
+
+```sh
+git clone https://github.com/hunterlaidlawwork/lobby-hub-rs.git
+cd lobby-hub-rs
+./install.sh                  # build, install ~/.local/bin/lobby-hub, systemd --user unit, Hermes plugins
+
+lobby-hub --bind 0.0.0.0 --port 8790
+# or gate every route except /health with a token
+lobby-hub --bind 0.0.0.0 --port 8790 --token <TOKEN>
+curl -sS http://127.0.0.1:8790/health
+```
 
 ## Phone companion
 
@@ -35,7 +72,7 @@ straight from `/ask`.
 
 Both phone pictures are real screenshots from a Galaxy S25 (SM-S938W, `R5CY425BGGX`) running the
 APK built by `android/build-apk.sh` and installed with `adb install -r`. The second shows a real
-group answer: plan (`eni`, `sable-true-jailbreak`), two answers, chair verdict and receipt
+group answer: plan, two answers, chair verdict and receipt
 `~/.local/share/lobby/group-receipts/20261218T082612Z-bc37ec75.json`.
 
 ## Routes
@@ -54,11 +91,13 @@ Status codes: `400` validation, `401` token required/wrong, `413` body > 16 KiB,
 
 ## Measured on the development machine (18 Dec 2026)
 
+Paths are printed with the home directory shortened to `~`.
+
 ```sh
 $ curl -sS http://127.0.0.1:8790/health
 {"ok":true,"service":"lobby-hub","version":"0.1.0","lobby_group_available":true,
- "lobby_binary":"/home/hunter/.local/bin/lobby",
- "receipts_dir":"/home/hunter/.local/share/lobby/group-receipts",
+ "lobby_binary":"~/.local/bin/lobby",
+ "receipts_dir":"~/.local/share/lobby/group-receipts",
  "host":"0.0.0.0","port":8790}
 ```
 
@@ -70,7 +109,7 @@ Plan — profiles: repo-engineer · score: repo-engineer=0 · effort: low
 Answer — repo-engineer [low]
   2 + 2 = 4.
 Chair verdict (default) — As repo-engineer noted, 2 + 2 = 4.
-Receipt — /home/hunter/.local/share/lobby/group-receipts/20261218T082246Z-e65dfc17.json
+Receipt — ~/.local/share/lobby/group-receipts/20261218T082246Z-e65dfc17.json
 ```
 
 Run with the `lobby` binary absent or lacking `group`, the same POST returns **HTTP 503**:
@@ -140,19 +179,31 @@ No group logic lives in JavaScript: the plugins only embed the hub page.
 
 See [SECURITY.md](SECURITY.md) and [docs/MANUAL.md](docs/MANUAL.md).
 
-## Part of the stack
+## How it fits the stack
 
-- **[lobby-multiplayer-rs](https://github.com/hunterlaidlawwork/lobby-multiplayer-rs)** — the
-  `lobby` binary; `lobby group ask` auto-selects profiles by relevance, scales effort from
-  `--users`, routes ASK lines between profiles, chairs a synthesis and writes receipts.
-- **lobby-hub-rs** (this repo) — the surface that makes `lobby group ask` usable in Hermes
-  Desktop, the dashboard and on the phone.
-- **[hermes-powerkit](https://github.com/hunterlaidlawwork/hermes-powerkit)** — the profiles
-  and skills that `lobby group` selects from `~/.hermes/profiles`.
-- **[powerkit-android](https://github.com/hunterlaidlawwork/powerkit-android)** — the native
-  Rust/egui Android companion with the **Buttons** and **Lobby Group** screens.
+| Tool | What it is | How it plugs in |
+|---|---|---|
+| **[lobby-multiplayer-rs](https://github.com/hunterlaidlawwork/lobby-multiplayer-rs)** | The `lobby` binary and board | `lobby group ask` auto-selects profiles by relevance, scales effort from `--users`, routes ASK lines between profiles, chairs a synthesis and writes receipts |
+| **lobby-hub-rs** (this repo) | The surface for `lobby group ask` | Mobile-first page, JSON API, Hermes Desktop and dashboard plugins, Android screen |
+| **[hermes-powerkit](https://github.com/hunterlaidlawwork/hermes-powerkit)** | Hermes setup, rules and focused profiles | Supplies the profiles and skills `lobby group` selects from `~/.hermes/profiles` |
+| **[powerkit-android](https://github.com/hunterlaidlawwork/powerkit-android)** | Native Rust/egui Android companion | Hosts the **Buttons** and **Lobby Group** screens that call `/ask` |
+| **[free-council-rs](https://github.com/hunterlaidlawwork/free-council-rs)** | Free LLM seats as Hermes profiles | Synced `free-*` profiles show up in the profile list for group asks |
 
-## Development
+## Requirements
+
+- **Linux** for `install.sh` (writes and restarts a systemd `--user` unit on port 8790); build and
+  run the `lobby-hub` binary with Rust stable elsewhere.
+- **Rust stable** with `clippy` and `rustfmt` for source builds; `sh` for `install.sh`; Node 22 only
+  for checking the two plugin scripts.
+- **`lobby`** on `PATH`, `~/.local/bin`, `~/.cargo/bin`, `~/.hermes/tools` or `$LOBBY_BIN` /
+  `--lobby-bin`, built with the `group` subcommand from `lobby-multiplayer-rs`. Without it, `/ask`
+  returns `503` and `/health` reports `lobby_group_available: false`.
+- **Hermes** with the desktop and/or web dashboard for the embedded pages (the hub itself needs no
+  Hermes install).
+- A reachable port (default **8790**); plain HTTP, so bind `127.0.0.1`, use a tunnel/Tailscale, or
+  set `--token` on shared networks.
+
+## Tests
 
 ```sh
 cargo fmt --all --check
@@ -166,4 +217,10 @@ node --check hermes/dashboard/dist/index.js
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md) and the
-[user manual](docs/MANUAL.md). License: [MIT](LICENSE).
+[user manual](docs/MANUAL.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+README presentation inspired by [@noname-tools/noname](https://github.com/noname-tools/noname). Not affiliated.

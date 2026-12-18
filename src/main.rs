@@ -27,7 +27,9 @@ fn print_help() {
     println!("  -h, --help           Print this help");
     println!("  -V, --version        Print the version");
     println!();
-    println!("Routes: GET /, GET /health, GET /invite, GET/PUT /brief, GET/PUT /rules, POST /scope/check, GET /scope/log,");
+    println!(
+        "Routes: GET /, GET /health, GET /invite, GET/PUT /brief, GET/PUT /rules, POST /scope/check, GET /scope/log,"
+    );
     println!("        GET /api/group, GET /api/receipts, POST /ask");
 }
 
@@ -71,7 +73,9 @@ fn main() {
             "--lobby-bin" => cfg.lobby_bin = Some(PathBuf::from(next_value(&mut args, "--lobby-bin"))),
             "--receipts-dir" => cfg.receipts_dir = PathBuf::from(next_value(&mut args, "--receipts-dir")),
             "--profiles-dir" => cfg.profiles_dir = PathBuf::from(next_value(&mut args, "--profiles-dir")),
-            "--public-url" => cfg.public_url = next_value(&mut args, "--public-url").trim().trim_end_matches('/').to_string(),
+            "--public-url" => {
+                cfg.public_url = next_value(&mut args, "--public-url").trim().trim_end_matches('/').to_string()
+            }
             "--state-file" => cfg.state_file = PathBuf::from(next_value(&mut args, "--state-file")),
             "-h" | "--help" => {
                 print_help();

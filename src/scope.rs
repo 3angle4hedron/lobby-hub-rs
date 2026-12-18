@@ -108,8 +108,7 @@ fn looks_negative(s: &str) -> bool {
 
 fn looks_positive_constraint(s: &str) -> bool {
     let t = s.trim().to_ascii_lowercase();
-    const PREFIXES: [&str; 8] =
-        ["must ", "use ", "keep ", "only ", "follow ", "write ", "prefer ", "always "];
+    const PREFIXES: [&str; 8] = ["must ", "use ", "keep ", "only ", "follow ", "write ", "prefer ", "always "];
     PREFIXES.iter().any(|p| t.starts_with(p))
 }
 
@@ -143,11 +142,7 @@ pub fn parse_brief(v: &Json, ts: i64) -> Result<Brief, String> {
 
     let text = freeform.iter().find_map(|k| v.get(k).and_then(|x| x.as_str()).map(str::to_string)).unwrap_or_default();
     if !text.trim().is_empty() {
-        let mut lines: Vec<String> = text
-            .lines()
-            .map(|l| l.trim().to_string())
-            .filter(|l| !l.is_empty())
-            .collect();
+        let mut lines: Vec<String> = text.lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect();
         if goal.is_empty() && !lines.is_empty() {
             goal = lines.remove(0).trim_start_matches(['#', '-', '*', ' ']).trim().to_string();
         }
@@ -362,10 +357,7 @@ fn brief_from_json(v: &Json) -> Option<Brief> {
         return None;
     }
     let b = parse_brief(v, v.get("updated_unix").and_then(|x| x.as_i64()).unwrap_or(0)).ok()?;
-    Some(Brief {
-        updated_unix: v.get("updated_unix").and_then(|x| x.as_i64()).unwrap_or(0),
-        ..b
-    })
+    Some(Brief { updated_unix: v.get("updated_unix").and_then(|x| x.as_i64()).unwrap_or(0), ..b })
 }
 
 fn rules_from_json(v: &Json) -> Option<Rules> {
@@ -411,10 +403,9 @@ pub fn load_state(path: &Path) -> HubState {
     }
     if let Some(Json::Arr(log)) = v.get("log") {
         for item in log {
-            if let (Some(verdict), Some(reason)) = (
-                item.get("verdict").and_then(|x| x.as_str()),
-                item.get("reason").and_then(|x| x.as_str()),
-            ) {
+            if let (Some(verdict), Some(reason)) =
+                (item.get("verdict").and_then(|x| x.as_str()), item.get("reason").and_then(|x| x.as_str()))
+            {
                 st.log.push(ScopeCheck {
                     ts: item.get("ts").and_then(|x| x.as_i64()).unwrap_or(0),
                     proposal: item.get("proposal").and_then(|x| x.as_str()).unwrap_or("").to_string(),
@@ -435,12 +426,12 @@ pub fn load_state(path: &Path) -> HubState {
 }
 
 const STOPWORDS: &[&str] = &[
-    "the", "and", "for", "with", "this", "that", "from", "into", "are", "was", "were", "you", "your", "our",
-    "all", "any", "can", "will", "should", "must", "have", "has", "had", "but", "not", "only", "also", "its",
-    "their", "them", "there", "then", "than", "when", "where", "what", "which", "who", "how", "why", "use",
-    "using", "new", "make", "add", "get", "set", "put", "one", "two", "via", "per", "out", "off", "about",
-    "work", "build", "thing", "same", "other", "each", "every", "keep", "need", "needs", "does", "did",
-    "done", "just", "like", "more", "most", "some", "such", "over", "under", "between", "within", "without",
+    "the", "and", "for", "with", "this", "that", "from", "into", "are", "was", "were", "you", "your", "our", "all",
+    "any", "can", "will", "should", "must", "have", "has", "had", "but", "not", "only", "also", "its", "their", "them",
+    "there", "then", "than", "when", "where", "what", "which", "who", "how", "why", "use", "using", "new", "make",
+    "add", "get", "set", "put", "one", "two", "via", "per", "out", "off", "about", "work", "build", "thing", "same",
+    "other", "each", "every", "keep", "need", "needs", "does", "did", "done", "just", "like", "more", "most", "some",
+    "such", "over", "under", "between", "within", "without",
 ];
 
 fn tokens(text: &str) -> Vec<String> {
@@ -507,8 +498,20 @@ fn hard_out_rules(rules: &Rules) -> Vec<&str> {
 fn strip_negative_prefix(rule: &str) -> String {
     let t = rule.trim().to_ascii_lowercase();
     for p in [
-        "must not ", "out of scope:", "out of scope ", "do not ", "don't ", "never ", "without ", "exclude ",
-        "avoid ", "forbid ", "prohibited: ", "off limits: ", "no ", "not ",
+        "must not ",
+        "out of scope:",
+        "out of scope ",
+        "do not ",
+        "don't ",
+        "never ",
+        "without ",
+        "exclude ",
+        "avoid ",
+        "forbid ",
+        "prohibited: ",
+        "off limits: ",
+        "no ",
+        "not ",
     ] {
         if let Some(rest) = t.strip_prefix(p) {
             return rest.trim().to_string();
@@ -623,8 +626,7 @@ pub fn check_scope(rules: Option<&Rules>, proposal: &str, rationale: Option<&str
     let hard_out = hard_out_rules(rules);
     let out_hits = hit_out_rules(&proposal, &hard_out);
     let phrase_hits = hit_rules(&proposal, &refs);
-    let token_hits: Vec<String> =
-        in_corpus.iter().filter(|t| toks.iter().any(|x| x == *t)).cloned().collect();
+    let token_hits: Vec<String> = in_corpus.iter().filter(|t| toks.iter().any(|x| x == *t)).cloned().collect();
     let in_match: Vec<String> = {
         let mut m = phrase_hits;
         if m.is_empty() && !token_hits.is_empty() {
@@ -671,8 +673,7 @@ pub fn check_scope(rules: Option<&Rules>, proposal: &str, rationale: Option<&str
         let r_norm = normalize_phrase(&rationale_text);
         let r_toks = tokens(&rationale_text);
         let r_phrase = hit_rules(&rationale_text, &refs);
-        let r_tokens: Vec<String> =
-            in_corpus.iter().filter(|t| r_toks.iter().any(|x| x == *t)).cloned().collect();
+        let r_tokens: Vec<String> = in_corpus.iter().filter(|t| r_toks.iter().any(|x| x == *t)).cloned().collect();
         let r_out = hit_out_rules(&rationale_text, &hard_out);
         let long_enough = rationale_text.chars().count() >= 12;
         let links = !r_phrase.is_empty() || !r_tokens.is_empty();
@@ -884,7 +885,16 @@ mod tests {
         let b = parse_brief(&brief_json_sample(), 1).unwrap();
         let r = compile_rules(&b, 1);
         let block = rules_prompt_block(Some(&b), Some(&r));
-        for needle in ["HOST BRIEF", "IN SCOPE", "OUT OF SCOPE", "ARTIFACTS", "DEFINITION OF DONE", "CONVENTIONS", "WHO TOUCHES WHAT", "SCOPE GATE"] {
+        for needle in [
+            "HOST BRIEF",
+            "IN SCOPE",
+            "OUT OF SCOPE",
+            "ARTIFACTS",
+            "DEFINITION OF DONE",
+            "CONVENTIONS",
+            "WHO TOUCHES WHAT",
+            "SCOPE GATE",
+        ] {
             assert!(block.contains(needle), "missing {needle}");
         }
     }

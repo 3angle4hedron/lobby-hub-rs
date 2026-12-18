@@ -503,7 +503,13 @@ fn brief_rules_scope_gate_and_invite_contract() {
     let rules = bv.get("rules").unwrap();
     assert_eq!(rules.get("goal").and_then(Json::as_str), Some("Build a lobby scope gate"));
     assert!(rules.get("in_scope").unwrap().as_array().unwrap().len() >= 2);
-    assert!(rules.get("out_of_scope").unwrap().as_array().unwrap().iter().any(|x| x.as_str().unwrap_or("").contains("No telemetry")));
+    assert!(rules
+        .get("out_of_scope")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|x| x.as_str().unwrap_or("").contains("No telemetry")));
     for key in ["artifacts", "definition_of_done", "conventions", "ownership"] {
         assert!(!rules.get(key).unwrap().as_array().unwrap().is_empty(), "rules.{key} empty");
     }
@@ -547,7 +553,9 @@ fn brief_rules_scope_gate_and_invite_contract() {
         "POST",
         "/scope/check",
         &auth,
-        Some(r#"{"proposal":"Add a cryptocurrency price ticker","rationale":"it supports the scope gate deliverables for the /brief endpoint tests"}"#),
+        Some(
+            r#"{"proposal":"Add a cryptocurrency price ticker","rationale":"it supports the scope gate deliverables for the /brief endpoint tests"}"#,
+        ),
     );
     let c = json::parse(&r.body).unwrap();
     assert_eq!(c.get("verdict").and_then(Json::as_str), Some("in_scope"));

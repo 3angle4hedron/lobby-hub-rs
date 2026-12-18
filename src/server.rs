@@ -325,11 +325,7 @@ fn invite_get_json(cfg: &Config) -> String {
 }
 
 fn too_large() -> Response {
-    json_error(
-        "413 Payload Too Large",
-        "too_large",
-        &format!("request body is larger than {MAX_BODY_BYTES} bytes"),
-    )
+    json_error("413 Payload Too Large", "too_large", &format!("request body is larger than {MAX_BODY_BYTES} bytes"))
 }
 
 fn parse_json_body(req: &Request) -> Result<Json, Response> {
@@ -340,7 +336,8 @@ fn parse_json_body(req: &Request) -> Result<Json, Response> {
     if body.trim().is_empty() {
         return Err(json_error("400 Bad Request", "validation", "request body is empty: send a JSON object"));
     }
-    json::parse(body.trim()).map_err(|e| json_error("400 Bad Request", "validation", &format!("invalid JSON body: {e}")))
+    json::parse(body.trim())
+        .map_err(|e| json_error("400 Bad Request", "validation", &format!("invalid JSON body: {e}")))
 }
 
 fn save_state_quiet(cfg: &Config, st: &HubState) {

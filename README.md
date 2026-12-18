@@ -371,3 +371,21 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [ARCHITECTURE.md](ARCHITECTURE.md) and t
 MIT — see [LICENSE](LICENSE).
 
 README presentation inspired by [@noname-tools/noname](https://github.com/noname-tools/noname). Not affiliated.
+
+## Credits
+
+Thank you to everyone whose work this part stands on.
+
+**Upstream and inspiration**
+
+- **Rust, Cargo, clippy and rustfmt** — the Rust Project Developers and contributors (rust-lang.org); everything here is Rust.
+- [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) — the Hermes Agent gateway, CLI, protocol and docs this part plugs into; thank you to Nous Research and every Hermes contributor.
+- [noname-tools/noname](https://github.com/noname-tools/noname) — the Hermes stack's README presentation is inspired by it; not affiliated, and no code was copied.
+- [hunterlaidlawwork/hermes-stack](https://github.com/hunterlaidlawwork/hermes-stack) — the umbrella manifest, install order and stack contract this part lives in; thank you, Hunter.
+
+**Zero dependencies** — the HTTP server is written on the Rust standard library alone. Thank you to the
+Rust standard-library contributors.
+
+**AI-assisted:** Anthropic Claude via the Claude Code CLI (`claude -p`), OpenAI Codex CLI (`codex exec`), and DeepSeek (`deepseek/deepseek-v4.1-flash-1214` via OpenRouter) for delegated parts — run under the ENI/Hermes Agent profile and Hermes Powerkit tooling. Thank you to Anthropic, OpenAI, DeepSeek and Nous Research.
+
+People and roles: [CONTRIBUTORS.md](CONTRIBUTORS.md).

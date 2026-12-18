@@ -353,17 +353,13 @@ pub fn check_json(c: &ScopeCheck) -> Json {
 }
 
 fn brief_from_json(v: &Json) -> Option<Brief> {
-    if v.as_object().is_none() {
-        return None;
-    }
+    v.as_object()?;
     let b = parse_brief(v, v.get("updated_unix").and_then(|x| x.as_i64()).unwrap_or(0)).ok()?;
     Some(Brief { updated_unix: v.get("updated_unix").and_then(|x| x.as_i64()).unwrap_or(0), ..b })
 }
 
 fn rules_from_json(v: &Json) -> Option<Rules> {
-    if v.as_object().is_none() {
-        return None;
-    }
+    v.as_object()?;
     let mut r = parse_rules(v, v.get("updated_unix").and_then(|x| x.as_i64()).unwrap_or(0)).ok()?;
     r.updated_unix = v.get("updated_unix").and_then(|x| x.as_i64()).unwrap_or(r.updated_unix);
     if let Some(s) = v.get("source").and_then(|x| x.as_str()) {

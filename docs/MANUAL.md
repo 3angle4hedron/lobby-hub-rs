@@ -140,7 +140,7 @@ curl -sS 'http://127.0.0.1:8790/api/group?question=Say+hi&users=1&profiles=auto&
 ### `GET /api/receipts`
 
 ```json
-{"ok":true,"receipts_dir":"/home/hunter/.local/share/lobby/group-receipts",
+{"ok":true,"receipts_dir":"~/.local/share/lobby/group-receipts",
  "receipts":[{"name":"20261218T082246Z-e65dfc17.json","modified":1766046166,
               "modified_utc":"2026-12-18 08:22 UTC","preview":"{ \"question\": …"}]}
 ```

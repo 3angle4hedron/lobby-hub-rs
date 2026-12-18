@@ -225,8 +225,8 @@ cd lobby-hub-rs
 `install.sh` builds the release binary (Rust stable), installs `~/.local/bin/lobby-hub`, writes
 `~/.config/systemd/user/lobby-hub.service` with
 `ExecStart=%h/.local/bin/lobby-hub --bind 0.0.0.0 --port 8790`, restarts the service, copies the
-Hermes plugin (`plugin.yaml`, `__init__.py`, `dashboard/{manifest.json,plugin_api.py,dist/index.js}`,
-`desktop/plugin.js`) into `~/.hermes/plugins/lobby/`, every profile's `plugins/lobby/` and
+Hermes plugin (`plugin.yaml`, `__init__.py.in`, `dashboard/{manifest.json,plugin_api.py.in,dist/index.js}`,
+`desktop/plugin.js`) into `~/.hermes/plugins/lobby/` (`.in` templates materialized as `__init__.py` and `plugin_api.py`), every profile's `plugins/lobby/` and
 `~/.hermes/desktop-plugins/lobby/`, enables `lobby`, then prints the health URL. It replaces the
 binary atomically (`cp` + `mv`) so re-running it while the service is up does not hit `ETXTBSY`.
 
@@ -243,11 +243,12 @@ lobby-hub [--bind ADDR] [--port PORT] [--timeout SECS] [--token TOKEN]
 
 Source lives in `hermes/`:
 
-- `plugin.yaml` + `__init__.py` — Hermes agent plugin manifest (standalone, enabled via
-  `plugins.enabled`).
+- `plugin.yaml` + `__init__.py.in` — Hermes agent plugin manifest (standalone, enabled via
+  `plugins.enabled`); `install.sh` copies the template as `__init__.py`.
 - `dashboard/manifest.json` — name `lobby`, label **Lobby**, icon **Users**, tab `/lobby` after
   `kanban`, `entry: dist/index.js`, `api: plugin_api.py`.
-- `dashboard/plugin_api.py` — thin FastAPI argv glue mounted at `/api/plugins/lobby/`:
+- `dashboard/plugin_api.py.in` — thin FastAPI argv glue template, installed as
+  `dashboard/plugin_api.py` and mounted at `/api/plugins/lobby/`:
   - `GET /health` — `lobby --version` + `lobby group ask --help` (reports whether `--until-done` exists).
   - `POST /ask` — `{question, users, effort, profiles, until_done}` → `lobby group ask … --json`.
   - `GET /receipts` — last 10 receipts from `~/.local/share/lobby/group-receipts`.

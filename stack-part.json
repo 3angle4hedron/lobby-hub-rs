@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "name": "lobby-hub-rs",
+  "tagline": "Ask a group of Hermes profiles from Hermes Desktop, the web dashboard and your phone.",
+  "what_it_is": "Zero-dependency Rust HTTP server on port 8790 that turns the installed lobby group ask command into a mobile-first page, JSON API, Hermes Desktop sidebar page, web dashboard tab and Android screen.",
+  "why_it_exists": "Puts one group-question surface in every place the user already is, with token gating and argv-only calls to the lobby binary.",
+  "who_uses_it": [
+    "Hermes Desktop and web dashboard users",
+    "powerkit-android Lobby Group screen",
+    "hermes-tui-rs and audit-agent-rs health checks"
+  ],
+  "inputs": [
+    "POST /ask JSON bodies",
+    "installed lobby binary",
+    "Hermes profiles under ~/.hermes/profiles"
+  ],
+  "outputs": [
+    "plan, seat answers, peer asks, chair verdict and receipt path",
+    "last five receipts from ~/.local/share/lobby/group-receipts"
+  ],
+  "interfaces": {
+    "cli": [
+      "lobby-hub --bind ADDR --port 8790 [--token TOKEN] [--timeout SECS] [--lobby-bin PATH]"
+    ],
+    "http": [
+      "GET http://127.0.0.1:8790/health",
+      "POST http://127.0.0.1:8790/ask",
+      "GET http://127.0.0.1:8790/api/group?question=...&users=N",
+      "GET http://127.0.0.1:8790/api/receipts",
+      "GET http://127.0.0.1:8790/ (mobile-first page)"
+    ],
+    "plugins": [
+      "Hermes Desktop sidebar page Lobby",
+      "web dashboard tab Lobby (after Kanban)"
+    ]
+  },
+  "health_check": "curl -fsS http://127.0.0.1:8790/health",
+  "install": "./install.sh",
+  "depends_on": [
+    "lobby-multiplayer-rs"
+  ],
+  "used_by": [
+    "powerkit-android",
+    "hermes-tui-rs",
+    "audit-agent-rs"
+  ],
+  "license": "MIT",
+  "repo": "https://github.com/hunterlaidlawwork/lobby-hub-rs"
+}

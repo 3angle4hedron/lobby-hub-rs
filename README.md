@@ -21,6 +21,14 @@
 
 ---
 
+## What this part is
+
+**What:** Zero-dependency Rust HTTP server on port 8790 that turns the installed lobby group ask command into a mobile-first page, JSON API, Hermes Desktop sidebar page, web dashboard tab and Android screen.
+**Why:** Puts one group-question surface in every place the user already is, with token gating and argv-only calls to the lobby binary.
+**Interfaces:** CLI `lobby-hub --bind ADDR --port 8790 [--token TOKEN] [--timeout SECS] [--lobby-bin PATH]`; HTTP `GET http://127.0.0.1:8790/health`, `POST http://127.0.0.1:8790/ask`, `GET http://127.0.0.1:8790/api/group?question=...&users=N`, `GET http://127.0.0.1:8790/api/receipts`; plugins Hermes Desktop sidebar page Lobby, web dashboard tab Lobby (after Kanban)
+**Health:** `curl -fsS http://127.0.0.1:8790/health`
+**Depends on:** lobby-multiplayer-rs · **Used by:** powerkit-android, hermes-tui-rs, audit-agent-rs · self-description: `stack-part.json`
+
 ## About
 
 `lobby-hub` is a zero-dependency Rust HTTP server on port **8790** that turns the installed

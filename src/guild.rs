@@ -154,6 +154,27 @@ pub fn unit_state(bin: &Path) -> String {
     }
 }
 
+/// Timestamp text from `systemctl show -p ActiveEnterTimestamp --value`; `n/a` and blank mean none.
+pub fn parse_since(raw: &str) -> String {
+    let t = raw.trim();
+    if t == "n/a" {
+        String::new()
+    } else {
+        t.to_string()
+    }
+}
+
+/// When the unit last entered `active`; empty unless it is running now.
+fn unit_since(bin: &Path, state: &str) -> String {
+    if !is_running(state) {
+        return String::new();
+    }
+    match systemctl(bin, &["show", GUILD_UNIT, "-p", "ActiveEnterTimestamp", "--value"]) {
+        Ok((true, out)) => parse_since(&out),
+        _ => String::new(),
+    }
+}
+
 pub fn is_running(state: &str) -> bool {
     matches!(state, "active" | "activating" | "reloading")
 }
@@ -184,13 +205,15 @@ pub fn status_json(p: &GuildPaths) -> String {
     let work_open = open.len() - owner_open;
     let round = read_tail(p.log).map(|t| parse_last_round(&t)).unwrap_or_default();
     let state = unit_state(p.systemctl);
+    let since = unit_since(p.systemctl, &state);
     let next = next_item(&items).map(item_json).unwrap_or_else(|| "null".to_string());
     let rows: Vec<String> = items.iter().map(item_json).collect();
     format!(
-        "{{\"ok\":true,\"queue_found\":{},\"unit\":{},\"loop_state\":{},\"total\":{},\"done\":{},\"open\":{},\"owner_open\":{},\"workable_open\":{},\"next\":{},\"last_round\":{{\"cycle\":{},\"metrics\":{},\"receipt\":{}}},\"items\":[{}]}}",
+        "{{\"ok\":true,\"queue_found\":{},\"unit\":{},\"loop_state\":{},\"since\":{},\"total\":{},\"done\":{},\"open\":{},\"owner_open\":{},\"workable_open\":{},\"next\":{},\"last_round\":{{\"cycle\":{},\"metrics\":{},\"receipt\":{}}},\"items\":[{}]}}",
         queue_text.is_some(),
         quote(GUILD_UNIT),
         quote(&state),
+        quote(&since),
         top.len(),
         top.len() - open.len(),
         open.len(),
@@ -312,6 +335,20 @@ receipt: /r/b.json\n";
         assert!(r.metrics.contains("stopped=done"));
         assert_eq!(r.receipt, "/r/b.json");
         assert_eq!(parse_last_round(""), LastRound::default());
+    }
+
+    #[test]
+    fn since_is_the_trimmed_timestamp_or_empty() {
+        assert_eq!(parse_since("Sat 2026-12-19 00:38:12 CST\n"), "Sat 2026-12-19 00:38:12 CST");
+        assert_eq!(parse_since(""), "");
+        assert_eq!(parse_since("n/a\n"), "");
+    }
+
+    #[test]
+    fn status_json_carries_since_key() {
+        let missing = Path::new("/nonexistent/guild-test");
+        let p = GuildPaths { queue: missing, log: missing, systemctl: missing };
+        assert!(status_json(&p).contains("\"since\":\"\""));
     }
 
     #[test]

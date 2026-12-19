@@ -45,6 +45,14 @@ def _bin(name: str) -> str | None:
     return str(candidate) if candidate.is_file() else None
 
 
+def _hub_bin() -> str | None:
+    found = shutil.which("lobby-hub")
+    if found:
+        return found
+    candidate = _home() / ".local" / "bin" / "lobby-hub"
+    return str(candidate) if candidate.is_file() else None
+
+
 def _bad(detail: str) -> None:
     raise HTTPException(status_code=400, detail=detail)
 
@@ -264,3 +272,30 @@ def receipts() -> dict[str, Any]:
             data = None
         out.append({"name": name, "modified": mtime, "data": data})
     return {"ok": True, "receipts_dir": str(root), "receipts": out}
+
+
+TIMEOUT_GUILD = 15
+
+
+def _guild(sub: str) -> dict[str, Any]:
+    """Run `lobby-hub guild <sub>` (Rust owns the queue parsing and the unit call)."""
+    binary = _hub_bin()
+    if binary is None:
+        return {"ok": False, "code": "hub_missing", "error": "lobby-hub binary not installed"}
+    proc = _run([binary, "guild", sub], TIMEOUT_GUILD)
+    out = (proc.get("stdout") or "").strip()
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return {"ok": False, "code": "bad_output", "error": (proc.get("error") or proc.get("stderr") or out or "no output")[:400]}
+    return data if isinstance(data, dict) else {"ok": False, "code": "bad_output", "error": "unexpected output"}
+
+
+@router.get("/guild")
+def guild() -> dict[str, Any]:
+    return _guild("status")
+
+
+@router.post("/guild/dispatch")
+def guild_dispatch() -> dict[str, Any]:
+    return _guild("dispatch")

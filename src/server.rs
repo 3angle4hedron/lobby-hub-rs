@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::extract::{receipt_of, summarize};
+use crate::guild::{self, GuildPaths};
 use crate::json::{self, quote, Json};
 use crate::lobby::{cap, has_group, resolve_lobby, run_group, MISSING_GROUP_MESSAGE};
 use crate::receipts::{format_unix_utc, list_recent};
@@ -33,6 +34,10 @@ pub struct Config {
     pub public_url: String,
     /// Where brief / rules / recorded scope explanations persist.
     pub state_file: PathBuf,
+    /// Guild queue markdown, loop log and the systemctl binary behind /api/guild.
+    pub guild_queue: PathBuf,
+    pub guild_log: PathBuf,
+    pub systemctl_bin: PathBuf,
     /// Shared brief -> BUILD RULES + scope-gate state (behind one lock).
     pub hub_state: Arc<Mutex<HubState>>,
 }
@@ -49,6 +54,7 @@ impl Config {
         let state_file = std::env::var_os("LOBBY_HUB_STATE_FILE")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/share/lobby/hub/state.json"));
+        let guild_dir = home.join(".hermes/powerkit-private");
         let public_url =
             std::env::var("LOBBY_HUB_PUBLIC_URL").unwrap_or_default().trim().trim_end_matches('/').to_string();
         Config {
@@ -61,6 +67,11 @@ impl Config {
             profiles_dir,
             public_url,
             state_file,
+            guild_queue: std::env::var_os("LOBBY_HUB_GUILD_QUEUE")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| guild_dir.join("guild-queue.md")),
+            guild_log: guild_dir.join("guild-loop.log"),
+            systemctl_bin: PathBuf::from("systemctl"),
             hub_state: Arc::new(Mutex::new(HubState::default())),
         }
     }
@@ -598,6 +609,21 @@ fn receipts_json(cfg: &Config) -> String {
     )
 }
 
+pub fn guild_paths(cfg: &Config) -> GuildPaths<'_> {
+    GuildPaths { queue: &cfg.guild_queue, log: &cfg.guild_log, systemctl: &cfg.systemctl_bin }
+}
+
+fn handle_guild_dispatch(cfg: &Config) -> Response {
+    let (status, body) = guild::dispatch_response(&guild_paths(cfg));
+    let status = match status {
+        200 => "200 OK",
+        404 => "404 Not Found",
+        409 => "409 Conflict",
+        _ => "502 Bad Gateway",
+    };
+    Response::json(status, body)
+}
+
 /// Route one request and return its response.
 fn route(cfg: &Config, req: &Request) -> Response {
     if req.method == "OPTIONS" {
@@ -619,6 +645,13 @@ fn route(cfg: &Config, req: &Request) -> Response {
 
     if req.method == "GET" && (path == "/" || path == "/index.html") {
         return Response::html("200 OK", render_page(cfg, cfg.token.as_deref()));
+    }
+
+    if req.method == "GET" && path == "/api/guild" {
+        return Response::json("200 OK", guild::status_json(&guild_paths(cfg)));
+    }
+    if req.method == "POST" && path == "/api/guild/dispatch" {
+        return handle_guild_dispatch(cfg);
     }
 
     if req.method == "GET" && path == "/api/receipts" {

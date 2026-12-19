@@ -277,6 +277,75 @@ function LobbyPage({ rest }) {
   )
 }
 
+function GuildPage({ rest }) {
+  const [st, setSt] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState('')
+  const [showDone, setShowDone] = useState(false)
+
+  function load() {
+    rest('/guild').then(d => {
+      if (d && d.ok === false) { setErr(d.error || 'Guild status failed'); setSt(null) } else { setErr(''); setSt(d) }
+    }).catch(e => { setErr(errText(e)); setSt(null) })
+  }
+  useEffect(() => {
+    load()
+    const t = setInterval(load, 15000)
+    return () => clearInterval(t)
+  }, [])
+
+  function dispatch() {
+    setBusy(true); setNote('')
+    rest('/guild/dispatch', { method: 'POST', body: {} }).then(d => {
+      if (d && d.ok) setNote('Loop started. Next: ' + (d.next ? d.next.id + ' ' + d.next.title : 'none'))
+      else setNote((d && d.error) || 'Dispatch failed')
+      load()
+    }).catch(e => setNote(errText(e))).finally(() => setBusy(false))
+  }
+
+  const items = st && Array.isArray(st.items) ? st.items : []
+  const open = items.filter(i => !i.done)
+  const shown = showDone ? items : open
+  const running = st && (st.loop_state === 'active' || st.loop_state === 'activating')
+  const last = (st && st.last_round) || {}
+  return h('div', { className: WRAP },
+    h('div', { className: 'flex flex-col gap-1' },
+      h('div', { className: 'text-base font-semibold' }, 'Guild'),
+      h('div', { className: MUTED }, 'Live guild queue, loop service and last round. Owner items are report-only.')
+    ),
+    err ? h('div', { className: 'rounded-md px-2 py-1.5 text-xs bg-red-500/10 text-red-200' }, err) : null,
+    h(Panel, { title: 'Loop' },
+      st ? h('div', { className: 'flex flex-wrap gap-2 items-center' },
+        h(Pill, { ok: !!running, children: (st.unit || 'guild-loop.service') + ' · ' + st.loop_state }),
+        h('span', { className: MUTED }, st.done + '/' + st.total + ' done · ' + st.workable_open + ' workable · ' + st.owner_open + ' owner')
+      ) : h('div', { className: MUTED }, err ? 'Unavailable.' : 'Checking…'),
+      st && st.next ? h('div', null, h('b', null, 'Next: '), st.next.id + '. ' + st.next.title) : h('div', { className: MUTED }, 'No workable item left.'),
+      h('div', { className: 'flex flex-wrap gap-2 items-center' },
+        h(Btn, { onClick: dispatch, disabled: busy || !st || !st.next || running, primary: true, children: busy ? 'Dispatching…' : (running ? 'Loop running' : 'Dispatch next item') }),
+        h(Btn, { onClick: load, children: 'Refresh' })
+      ),
+      note ? h('div', { className: 'text-xs' }, note) : null
+    ),
+    h(Panel, { title: 'Last round' },
+      last.cycle ? h('div', { className: MONO }, last.cycle) : h('div', { className: MUTED }, 'No round logged yet.'),
+      last.metrics ? h('div', { className: MONO }, last.metrics) : null,
+      last.receipt ? h('div', { className: MUTED }, 'Receipt: ' + last.receipt) : null
+    ),
+    h(Panel, { title: 'Queue (' + open.length + ' open)' },
+      h('label', { className: 'flex items-center gap-2 text-xs' },
+        h('input', { type: 'checkbox', checked: showDone, onChange: e => setShowDone(e.target.checked) }), 'Show done items'),
+      shown.length ? shown.map(i => h('div', {
+        key: i.id + (i.sub ? 's' : ''),
+        className: 'flex gap-2 items-start' + (i.sub ? ' pl-5' : ''),
+      },
+        h(Pill, { ok: i.done, children: i.done ? 'done' : (i.owner ? 'owner' : 'open') }),
+        h('span', null, h('b', null, i.id + (i.sub ? ' ' : '. ')), i.title)
+      )) : h('div', { className: MUTED }, 'Nothing open.')
+    )
+  )
+}
+
 function LobbyChip() {
   return h(Tip, { label: 'Lobby — ask a group of Hermes profiles' },
     h('button', {
@@ -300,6 +369,18 @@ export default {
       render: () => h(LobbyPage, { rest: ctx.rest })
     })
     ctx.register({
+      id: 'guild-page',
+      area: ROUTES_AREA,
+      title: 'Guild',
+      data: { path: '/guild' },
+      render: () => h(GuildPage, { rest: ctx.rest })
+    })
+    ctx.register({
+      id: 'guild-nav',
+      area: SIDEBAR_NAV_AREA,
+      data: { path: '/guild', label: 'Guild', codicon: 'tasklist' }
+    })
+    ctx.register({
       id: 'nav',
       area: SIDEBAR_NAV_AREA,
       data: { path: '/lobby', label: 'Lobby', codicon: 'organization' }
@@ -318,6 +399,16 @@ export default {
         label: 'Lobby: Open group',
         keywords: ['lobby', 'group', 'ask', 'profiles', 'peers', 'chair'],
         run: () => host.navigate('/lobby')
+      }
+    })
+    ctx.register({
+      id: 'guild-palette',
+      area: PALETTE_AREA,
+      data: {
+        id: 'guild.open',
+        label: 'Guild: Open queue',
+        keywords: ['guild', 'queue', 'loop', 'dispatch'],
+        run: () => host.navigate('/guild')
       }
     })
   }

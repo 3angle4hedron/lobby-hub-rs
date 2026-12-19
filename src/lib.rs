@@ -6,12 +6,15 @@
 //!   POST /ask                JSON {question, users, profiles|all, effort, max_profiles}
 //!   GET  /api/group          query-string form of /ask (?question=&users=&profiles=&effort=)
 //!   GET  /api/receipts       last 5 receipts from ~/.local/share/lobby/group-receipts
+//!   GET  /api/guild          live guild queue, loop unit state, last round
+//!   POST /api/guild/dispatch start the guild loop unit (idempotent)
 //!   GET  /health             ok JSON with `lobby group` availability
 //!
 //! Every user-supplied value is validated and passed to the installed `lobby`
 //! binary as argv entries through `std::process::Command` — never a shell.
 
 pub mod extract;
+pub mod guild;
 pub mod json;
 pub mod lobby;
 pub mod receipts;

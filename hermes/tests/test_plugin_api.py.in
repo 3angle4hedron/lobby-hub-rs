@@ -170,6 +170,26 @@ class LobbyApiTests(unittest.TestCase):
         self.assertEqual([r["name"] for r in out["receipts"]], ["new.json", "old.json"])
         self.assertEqual(out["receipts"][0]["data"]["question"], "new")
 
+    def test_guild_runs_hub_cli_and_survives_missing_or_bad_output(self):
+        hub = self.home / "fake-hub"
+        hub.write_text(
+            "#!/usr/bin/env python3\nimport sys\n"
+            "print('{\"ok\":true,\"sub\":\"' + sys.argv[2] + '\"}')\n",
+            encoding="utf-8",
+        )
+        hub.chmod(0o755)
+        self.mod._hub_bin = lambda: str(hub)
+        self.assertEqual(self.mod.guild(), {"ok": True, "sub": "status"})
+        self.assertEqual(self.mod.guild_dispatch(), {"ok": True, "sub": "dispatch"})
+        hub.write_text("#!/usr/bin/env python3\nprint('not json')\n", encoding="utf-8")
+        bad = self.mod.guild()
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["code"], "bad_output")
+        self.mod._hub_bin = lambda: None
+        gone = self.mod.guild_dispatch()
+        self.assertFalse(gone["ok"])
+        self.assertEqual(gone["code"], "hub_missing")
+
 
 if __name__ == "__main__":
     unittest.main()

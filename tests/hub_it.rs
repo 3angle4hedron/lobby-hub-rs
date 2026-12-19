@@ -606,3 +606,160 @@ fn ask_prepends_brief_and_rules_to_group_prompt() {
     assert!(args.contains("OUT OF SCOPE"), "{args}");
     assert!(args.contains("what next?"), "{args}");
 }
+
+const GUILD_QUEUE: &str = "# q\n1. [x] shipped\n2. [ ] Seats - owner decisions\n3. [ ] Guild page\n   - 3a [ ] sub\n";
+
+/// Fake `systemctl`: state file drives `is-active`; `start` records the call and flips the state.
+fn fake_systemctl(dir: &Path, initial: &str) -> (PathBuf, PathBuf) {
+    let state = dir.join("unit-state");
+    let calls = dir.join("systemctl-calls");
+    fs::write(&state, initial).unwrap();
+    let p = dir.join("systemctl");
+    write_script(
+        &p,
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{c}'\nif [ \"$2\" = is-active ]; then cat '{s}'; [ \"$(cat '{s}')\" = active ]; exit $?; fi\nif [ \"$2\" = start ]; then echo active > '{s}'; exit 0; fi\nexit 1\n",
+            c = calls.display(),
+            s = state.display()
+        ),
+    );
+    (p, calls)
+}
+
+fn guild_hub(dir: &Path, unit_state: &str, queue: Option<&str>) -> (Hub, PathBuf) {
+    let lobby = lobby_missing(dir);
+    let (sc, calls) = fake_systemctl(dir, unit_state);
+    let q = dir.join("guild-queue.md");
+    if let Some(text) = queue {
+        fs::write(&q, text).unwrap();
+    }
+    let log = dir.join("guild-loop.log");
+    fs::write(
+        &log,
+        "2026-12-19T02:49:26-06:00 cycle 6: lobby rc=0\ngroup metrics: rounds=3 stopped=done wall_ms=2\nreceipt: /r/b.json\n",
+    )
+    .unwrap();
+    let extra = [
+        "--guild-queue",
+        q.to_str().unwrap(),
+        "--guild-log",
+        log.to_str().unwrap(),
+        "--systemctl-bin",
+        sc.to_str().unwrap(),
+    ];
+    (spawn_hub(dir, &lobby, &extra, "5"), calls)
+}
+
+#[test]
+fn guild_status_reports_queue_unit_and_last_round() {
+    let dir = temp_dir("guild-status");
+    let (hub, _) = guild_hub(&dir, "active", Some(GUILD_QUEUE));
+    let r = http(hub.port, "GET", "/api/guild", &[], None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let v = json::parse(&r.body).unwrap();
+    assert_eq!(v.get("loop_state").and_then(Json::as_str), Some("active"));
+    assert_eq!(v.get("unit").and_then(Json::as_str), Some("guild-loop.service"));
+    assert_eq!(v.get("total").and_then(Json::as_f64), Some(3.0));
+    assert_eq!(v.get("done").and_then(Json::as_f64), Some(1.0));
+    assert_eq!(v.get("owner_open").and_then(Json::as_f64), Some(1.0));
+    assert_eq!(v.get("workable_open").and_then(Json::as_f64), Some(1.0));
+    assert_eq!(v.get("next").and_then(|n| n.get("id")).and_then(Json::as_str), Some("3"));
+    let last = v.get("last_round").unwrap();
+    assert!(last.get("cycle").and_then(Json::as_str).unwrap().ends_with("lobby rc=0"));
+    assert_eq!(last.get("receipt").and_then(Json::as_str), Some("/r/b.json"));
+    assert_eq!(v.get("items").and_then(Json::as_array).map(|a| a.len()), Some(4));
+}
+
+#[test]
+fn guild_status_survives_missing_queue_and_missing_systemctl() {
+    let dir = temp_dir("guild-missing");
+    let (hub, _) = guild_hub(&dir, "inactive", None);
+    let r = http(hub.port, "GET", "/api/guild", &[], None);
+    assert_eq!(r.status, 200, "{}", r.body);
+    let v = json::parse(&r.body).unwrap();
+    assert_eq!(v.get("queue_found").and_then(Json::as_bool), Some(false));
+    assert_eq!(v.get("items").and_then(Json::as_array).map(|a| a.len()), Some(0));
+
+    let dir2 = temp_dir("guild-nosystemctl");
+    let lobby = lobby_missing(&dir2);
+    let q = dir2.join("q.md");
+    fs::write(&q, GUILD_QUEUE).unwrap();
+    let hub2 = spawn_hub(
+        &dir2,
+        &lobby,
+        &["--guild-queue", q.to_str().unwrap(), "--systemctl-bin", "/nonexistent/systemctl"],
+        "5",
+    );
+    let v2 = json::parse(&http(hub2.port, "GET", "/api/guild", &[], None).body).unwrap();
+    assert_eq!(v2.get("loop_state").and_then(Json::as_str), Some("unknown"));
+}
+
+#[test]
+fn guild_dispatch_starts_once_and_never_restarts_a_running_loop() {
+    let dir = temp_dir("guild-dispatch");
+    let (hub, calls) = guild_hub(&dir, "inactive", Some(GUILD_QUEUE));
+    let first = http(hub.port, "POST", "/api/guild/dispatch", &[], None);
+    assert_eq!(first.status, 200, "{}", first.body);
+    let v = json::parse(&first.body).unwrap();
+    assert_eq!(v.get("started").and_then(Json::as_bool), Some(true));
+    assert_eq!(v.get("next").and_then(|n| n.get("id")).and_then(Json::as_str), Some("3"));
+    let second = http(hub.port, "POST", "/api/guild/dispatch", &[], None);
+    assert_eq!(second.status, 409, "{}", second.body);
+    assert!(second.body.contains("already_running"));
+    let log = fs::read_to_string(&calls).unwrap();
+    assert_eq!(log.matches("--user start guild-loop.service").count(), 1, "{log}");
+}
+
+#[test]
+fn guild_dispatch_refuses_clear_or_missing_queue_and_wrong_method() {
+    let dir = temp_dir("guild-clear");
+    let (hub, calls) = guild_hub(&dir, "inactive", Some("1. [x] a\n2. [ ] needs owner\n"));
+    let r = http(hub.port, "POST", "/api/guild/dispatch", &[], None);
+    assert_eq!(r.status, 409);
+    assert!(r.body.contains("queue_clear"));
+    assert_eq!(http(hub.port, "GET", "/api/guild/dispatch", &[], None).status, 404);
+    assert!(!fs::read_to_string(&calls).unwrap_or_default().contains(" start "));
+
+    let dir2 = temp_dir("guild-noqueue");
+    let (hub2, _) = guild_hub(&dir2, "inactive", None);
+    let r2 = http(hub2.port, "POST", "/api/guild/dispatch", &[], None);
+    assert_eq!(r2.status, 404);
+    assert!(r2.body.contains("queue_missing"));
+}
+
+#[test]
+fn guild_routes_need_the_token() {
+    let dir = temp_dir("guild-token");
+    let lobby = lobby_missing(&dir);
+    let hub = spawn_hub(&dir, &lobby, &["--token", "s3cret"], "5");
+    assert_eq!(http(hub.port, "GET", "/api/guild", &[], None).status, 401);
+    assert_eq!(http(hub.port, "POST", "/api/guild/dispatch", &[], None).status, 401);
+    assert_eq!(http(hub.port, "GET", "/api/guild", &[("X-Lobby-Token", "s3cret")], None).status, 200);
+}
+
+#[test]
+fn guild_cli_prints_the_same_json_and_exit_codes() {
+    let dir = temp_dir("guild-cli");
+    let (sc, calls) = fake_systemctl(&dir, "inactive");
+    let q = dir.join("q.md");
+    fs::write(&q, GUILD_QUEUE).unwrap();
+    let run = |sub: &str| {
+        Command::new(env!("CARGO_BIN_EXE_lobby-hub"))
+            .args(["guild", sub, "--guild-queue", q.to_str().unwrap()])
+            .args(["--guild-log", dir.join("none.log").to_str().unwrap()])
+            .args(["--systemctl-bin", sc.to_str().unwrap()])
+            .output()
+            .unwrap()
+    };
+    let st = run("status");
+    assert!(st.status.success());
+    let v = json::parse(String::from_utf8_lossy(&st.stdout).trim()).unwrap();
+    assert_eq!(v.get("next").and_then(|n| n.get("id")).and_then(Json::as_str), Some("3"));
+    let d1 = run("dispatch");
+    assert_eq!(d1.status.code(), Some(0), "{}", String::from_utf8_lossy(&d1.stdout));
+    let d2 = run("dispatch");
+    assert_eq!(d2.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&d2.stdout).contains("already_running"));
+    assert_eq!(fs::read_to_string(&calls).unwrap().matches("start guild-loop.service").count(), 1);
+    assert_eq!(run("bogus").status.code(), Some(2));
+}

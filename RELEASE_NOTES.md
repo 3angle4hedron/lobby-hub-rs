@@ -3,7 +3,7 @@
 ## 0.1.0 — 18 Dec 2026
 
 The first release of **lobby-hub-rs**: the Lobby Group surface for
-[`lobby group ask`](https://github.com/Hermes-cli-rs/lobby-multiplayer-rs) in Hermes
+[`lobby group ask`](https://github.com/Lobotomy-Labs/lobby-multiplayer-rs) in Hermes
 Desktop, the web dashboard and on the phone.
 
 - **One zero-dependency Rust binary.** `lobby-hub` listens on `0.0.0.0:8790` and serves a
@@ -31,7 +31,7 @@ Desktop, the web dashboard and on the phone.
 Install (Linux):
 
 ```sh
-git clone https://github.com/Hermes-cli-rs/lobby-hub-rs.git
+git clone https://github.com/Lobotomy-Labs/lobby-hub-rs.git
 cd lobby-hub-rs
 ./install.sh
 ```

@@ -2,7 +2,7 @@
 
 `lobby-hub` serves the **Lobby Group** page and API on port **8790**, and on every request runs
 the installed `lobby group ask --json` from
-[lobby-multiplayer-rs](https://github.com/Hermes-cli-rs/lobby-multiplayer-rs).
+[lobby-multiplayer-rs](https://github.com/Lobotomy-Labs/lobby-multiplayer-rs).
 
 ## 1. Requirements
 
@@ -25,7 +25,7 @@ exits 0.
 ## 2. Install and run
 
 ```sh
-git clone https://github.com/Hermes-cli-rs/lobby-hub-rs.git
+git clone https://github.com/Lobotomy-Labs/lobby-hub-rs.git
 cd lobby-hub-rs
 ./install.sh
 ```

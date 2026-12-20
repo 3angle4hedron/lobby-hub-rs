@@ -26,7 +26,10 @@ const MONO = 'font-mono text-xs break-all'
 
 function errText(e) {
   if (!e) return ''
-  return typeof e === 'string' ? e : e.message || String(e)
+  if (typeof e === 'string') return e
+  if (typeof e === 'number' || typeof e === 'boolean') return String(e)
+  if (typeof e === 'object') return e.message || e.error || JSON.stringify(e)
+  return String(e)
 }
 
 function Panel({ title, children }) {
@@ -191,7 +194,7 @@ function LobbyPage({ rest }) {
     setBusy(true); setErr(''); setRes(null)
     rest('/ask', { method: 'POST', body: { question: q, users: n, effort, profiles: profiles.trim(), until_done: !!untilDone } }).then(d => {
       setRes(d)
-      if (d && !d.ok) setErr(d.error || 'Ask failed')
+      if (d && !d.ok) setErr(errText(d.error) || 'Ask failed')
       loadReceipts()
     }).catch(e => setErr(errText(e))).finally(() => setBusy(false))
   }
@@ -286,7 +289,7 @@ function GuildPage({ rest }) {
 
   function load() {
     rest('/guild').then(d => {
-      if (d && d.ok === false) { setErr(d.error || 'Guild status failed'); setSt(null) } else { setErr(''); setSt(d) }
+      if (d && d.ok === false) { setErr(errText(d.error) || 'Guild status failed'); setSt(null) } else { setErr(''); setSt(d) }
     }).catch(e => { setErr(errText(e)); setSt(null) })
   }
   useEffect(() => {
@@ -299,7 +302,7 @@ function GuildPage({ rest }) {
     setBusy(true); setNote('')
     rest('/guild/dispatch', { method: 'POST', body: {} }).then(d => {
       if (d && d.ok) setNote('Loop started. Next: ' + (d.next ? d.next.id + ' ' + d.next.title : 'none'))
-      else setNote((d && d.error) || 'Dispatch failed')
+      else setNote(errText(d && d.error) || 'Dispatch failed')
       load()
     }).catch(e => setNote(errText(e))).finally(() => setBusy(false))
   }

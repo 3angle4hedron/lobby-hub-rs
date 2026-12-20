@@ -579,7 +579,12 @@ fn hit_rules(text: &str, rules: &[&str]) -> Vec<String> {
 /// The scope gate. Returns the verdict, a human reason, whether the rationale was recorded and
 /// the rules that matched.
 pub fn check_scope(rules: Option<&Rules>, proposal: &str, rationale: Option<&str>) -> ScopeCheck {
-    let ts = now_unix();
+    check_scope_at(rules, proposal, rationale, now_unix())
+}
+
+/// The pure scope decision at a fixed timestamp: the Rattle core (`rattle/core/src/main.rt`)
+/// answers exactly this for the same rules, proposal and rationale.
+pub fn check_scope_at(rules: Option<&Rules>, proposal: &str, rationale: Option<&str>, ts: i64) -> ScopeCheck {
     let proposal = proposal.trim().to_string();
     let rationale_text = rationale.unwrap_or("").trim().to_string();
     let has_rationale = !rationale_text.is_empty();

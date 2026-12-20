@@ -17,6 +17,8 @@ pub mod extract;
 pub mod guild;
 pub mod json;
 pub mod lobby;
+pub mod rattle_integration;
+pub mod rattle_wire;
 pub mod receipts;
 pub mod scope;
 pub mod server;

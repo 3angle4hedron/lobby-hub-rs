@@ -427,7 +427,16 @@ fn handle_scope_check(cfg: &Config, req: &Request) -> Response {
         }
     }
     let mut st = cfg.hub_state.lock().unwrap();
-    let mut check: ScopeCheck = scope::check_scope(st.rules.as_ref(), &proposal, rationale.as_deref());
+    let decision = crate::rattle_integration::decide_scope(st.rules.as_ref(), &proposal, rationale.as_deref());
+    let mut check: ScopeCheck = ScopeCheck {
+        ts: scope::now_unix(),
+        proposal: proposal.clone(),
+        rationale: rationale.clone().unwrap_or_default(),
+        verdict: decision.verdict,
+        reason: decision.reason,
+        recorded: decision.recorded,
+        matched: decision.matched,
+    };
     check.recorded = rationale.is_some();
     if check.recorded {
         st.log.push(check.clone());

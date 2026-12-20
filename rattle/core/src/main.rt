@@ -1,0 +1,778 @@
+// Rattle build of the lobby-hub scope gate decision core. Same v1 wire format
+// (../../WIRE.md) and the same decisions as the pure-Rust twin in ../../src/rattle_wire.rs
+// (which reuses src/scope.rs::check_scope_at): given rules, a proposal and an optional
+// rationale, both must answer every vector in vectors/scope-v1.jsonl identically and agree on
+// a randomized differential sweep. Rust dialect, so Rattle checks the program; this build is
+// `--unproved` and carries no functional-correctness theorem (no contracts yet).
+//
+// Pure slice: the scope gate verdict over BUILD RULES tokens and phrases — in_scope,
+// needs_explanation, out_of_scope, the recorded flag and the matched rules. No I/O, no JSON,
+// no clock, no files; the Rust side does HTTP, state and time.
+
+#![dialect(Rust)]
+
+use std::io::{self, Read, Write};
+use std::process::ExitCode;
+
+const MAX_INPUT: usize = 1 << 20;
+
+const STOPWORDS: [&str; 79] = [
+    "the", "and", "for", "with", "this", "that", "from", "into", "are", "was", "were", "you", "your", "our", "all",
+    "any", "can", "will", "should", "must", "have", "has", "had", "but", "not", "only", "also", "its", "their", "them",
+    "there", "then", "than", "when", "where", "what", "which", "who", "how", "why", "use", "using", "new", "make",
+    "add", "get", "set", "put", "one", "two", "via", "per", "out", "off", "about", "work", "build", "thing", "same",
+    "other", "each", "every", "keep", "need", "needs", "does", "did", "done", "just", "like", "more", "most", "some",
+    "such", "over", "under", "between", "within", "without",
+];
+
+const NEGATIVE_PREFIXES: [&str; 14] = [
+    "no ",
+    "not ",
+    "do not",
+    "don't",
+    "never ",
+    "out of scope",
+    "exclude",
+    "without ",
+    "avoid ",
+    "forbid",
+    "must not",
+    "don't ",
+    "off limits",
+    "prohibited",
+];
+
+const STRIP_PREFIXES: [&str; 14] = [
+    "must not ",
+    "out of scope:",
+    "out of scope ",
+    "do not ",
+    "don't ",
+    "never ",
+    "without ",
+    "exclude ",
+    "avoid ",
+    "forbid ",
+    "prohibited: ",
+    "off limits: ",
+    "no ",
+    "not ",
+];
+
+const GENERIC_ANYTHING: &str = "anything not listed";
+const GENERIC_UNRELATED: &str = "unrelated work outside";
+
+// ---------------------------------------------------------------- character helpers (ASCII folds)
+
+fn ascii_alnum(c: char) -> bool {
+    let n = c as u32;
+    (n >= 48 && n <= 57) || (n >= 65 && n <= 90) || (n >= 97 && n <= 122)
+}
+
+fn ascii_digit(c: char) -> bool {
+    let n = c as u32;
+    n >= 48 && n <= 57
+}
+
+fn is_ws(c: char) -> bool {
+    let n = c as u32;
+    (n >= 9 && n <= 13)
+        || n == 32
+        || n == 133
+        || n == 160
+        || n == 5760
+        || (n >= 8192 && n <= 8202)
+        || n == 8232
+        || n == 8233
+        || n == 8239
+        || n == 8287
+        || n == 12288
+}
+
+fn lower(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        out.push(c.to_ascii_lowercase());
+    }
+    out
+}
+
+fn chars_of(s: &str) -> Vec<char> {
+    let mut v: Vec<char> = Vec::new();
+    for c in s.chars() {
+        v.push(c);
+    }
+    v
+}
+
+fn chars_to_string(v: &Vec<char>, from: usize, to: usize) -> String {
+    let mut out = String::new();
+    let mut i = from;
+    while i < to && i < v.len() {
+        out.push(v[i]);
+        i += 1;
+    }
+    out
+}
+
+fn trim_str(s: &str) -> String {
+    let v = chars_of(s);
+    let mut start = 0usize;
+    let mut end = v.len();
+    while start < end && is_ws(v[start]) {
+        start += 1;
+    }
+    while end > start && is_ws(v[end - 1]) {
+        end -= 1;
+    }
+    chars_to_string(&v, start, end)
+}
+
+fn eq_ci(a: &str, b: &str) -> bool {
+    lower(a) == lower(b)
+}
+
+fn contains_exact(v: &Vec<String>, s: &str) -> bool {
+    for x in v.iter() {
+        if x.as_str() == s {
+            return true;
+        }
+    }
+    false
+}
+
+fn str_less(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    let n = if ab.len() < bb.len() { ab.len() } else { bb.len() };
+    let mut i = 0usize;
+    while i < n {
+        if ab[i] < bb[i] {
+            return true;
+        }
+        if ab[i] > bb[i] {
+            return false;
+        }
+        i += 1;
+    }
+    ab.len() < bb.len()
+}
+
+/// Insert `t` into an already sorted Vec, keeping only the first copy.
+fn sorted_insert(out: &mut Vec<String>, t: &str) {
+    if contains_exact(out, t) {
+        return;
+    }
+    let mut next: Vec<String> = Vec::new();
+    let mut placed = false;
+    for x in out.iter() {
+        if !placed && str_less(t, x.as_str()) {
+            next.push(String::from(t));
+            placed = true;
+        }
+        next.push(x.clone());
+    }
+    if !placed {
+        next.push(String::from(t));
+    }
+    *out = next;
+}
+
+fn push_unique(out: &mut Vec<String>, s: &str) {
+    let t = trim_str(s);
+    if t.len() == 0 {
+        return;
+    }
+    for x in out.iter() {
+        if eq_ci(x.as_str(), &t) {
+            return;
+        }
+    }
+    out.push(t);
+}
+
+// ---------------------------------------------------------------- scope rules (pure)
+
+fn is_stopword(t: &str) -> bool {
+    for w in STOPWORDS.iter() {
+        if t == *w {
+            return true;
+        }
+    }
+    false
+}
+
+fn flush_token(cur: &mut String, out: &mut Vec<String>) {
+    if cur.len() >= 3 && !is_stopword(cur.as_str()) {
+        sorted_insert(out, cur.as_str());
+    }
+    *cur = String::new();
+}
+
+/// ASCII-folded tokens: runs of `[a-z0-9]`, length >= 3, stopwords dropped, sorted and deduped.
+fn tokens(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    for ch in text.chars() {
+        if ascii_alnum(ch) {
+            cur.push(ch.to_ascii_lowercase());
+        } else {
+            flush_token(&mut cur, &mut out);
+        }
+    }
+    flush_token(&mut cur, &mut out);
+    out
+}
+
+/// Lowercase, non-alphanumeric runs collapsed to single spaces, trimmed.
+fn normalize_phrase(s: &str) -> String {
+    let t = lower(s);
+    let mut out = String::new();
+    let mut pending = false;
+    let mut have = false;
+    for c in t.chars() {
+        if ascii_alnum(c) {
+            if pending && have {
+                out.push(' ');
+            }
+            out.push(c);
+            pending = false;
+            have = true;
+        } else {
+            pending = true;
+        }
+    }
+    out
+}
+
+fn is_generic_out(s: &str) -> bool {
+    let t = lower(s);
+    if t.contains(GENERIC_ANYTHING) {
+        return true;
+    }
+    if t.contains(GENERIC_UNRELATED) {
+        return true;
+    }
+    trim_str(s).len() == 0
+}
+
+fn hard_out_rules(rules: &Rules) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in rules.out_of_scope.iter() {
+        if !is_generic_out(s.as_str()) {
+            out.push(s.clone());
+        }
+    }
+    out
+}
+
+fn strip_negative_prefix(rule: &str) -> String {
+    let t = trim_str(&lower(rule));
+    for p in STRIP_PREFIXES.iter() {
+        if t.starts_with(*p) {
+            let v = chars_of(&t);
+            let plen = chars_of(p).len();
+            let rest = chars_to_string(&v, plen, v.len());
+            return trim_str(&rest);
+        }
+    }
+    t
+}
+
+fn matches_rule(text_norm: &str, text_tokens: &Vec<String>, rule: &str) -> bool {
+    let rn = normalize_phrase(rule);
+    if rn.len() >= 4 && text_norm.contains(&rn) {
+        return true;
+    }
+    let rt = tokens(rule);
+    if rt.len() == 0 {
+        return false;
+    }
+    if rt.len() >= 2 {
+        for t in rt.iter() {
+            if !contains_exact(text_tokens, t.as_str()) {
+                return false;
+            }
+        }
+        return true;
+    }
+    let t = rt[0].as_str();
+    t.len() >= 4 && contains_exact(text_tokens, t)
+}
+
+/// A negative rule can list alternatives ("no telemetry or analytics"): any one matches.
+fn matches_out_rule(text_norm: &str, text_tokens: &Vec<String>, rule: &str) -> bool {
+    if matches_rule(text_norm, text_tokens, rule) {
+        return true;
+    }
+    let body = strip_negative_prefix(rule);
+    for alt_raw in body.split(" or ") {
+        for alt0 in alt_raw.split('/') {
+            let alt = trim_str(alt0);
+            if alt.len() == 0 {
+                continue;
+            }
+            if matches_rule(text_norm, text_tokens, &alt) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn hit_out_rules(text: &str, rules: &Vec<String>) -> Vec<String> {
+    let norm = normalize_phrase(text);
+    let toks = tokens(text);
+    let mut hits: Vec<String> = Vec::new();
+    for rule in rules.iter() {
+        if matches_out_rule(&norm, &toks, rule.as_str()) {
+            push_unique(&mut hits, rule.as_str());
+        }
+    }
+    hits
+}
+
+fn hit_rules(text: &str, rules: &Vec<String>) -> Vec<String> {
+    let norm = normalize_phrase(text);
+    let toks = tokens(text);
+    let mut hits: Vec<String> = Vec::new();
+    for rule in rules.iter() {
+        if matches_rule(&norm, &toks, rule.as_str()) {
+            push_unique(&mut hits, rule.as_str());
+        }
+    }
+    hits
+}
+
+fn corpus(rules: &Rules) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    add_to_corpus(&mut out, &rules.goal);
+    for x in rules.in_scope.iter() {
+        add_to_corpus(&mut out, x.as_str());
+    }
+    for x in rules.artifacts.iter() {
+        add_to_corpus(&mut out, x.as_str());
+    }
+    for x in rules.ownership.iter() {
+        add_to_corpus(&mut out, x.as_str());
+    }
+    for x in rules.definition_of_done.iter() {
+        add_to_corpus(&mut out, x.as_str());
+    }
+    out
+}
+
+fn add_to_corpus(out: &mut Vec<String>, s: &str) {
+    for t in tokens(s).iter() {
+        if !contains_exact(out, t.as_str()) {
+            out.push(t.clone());
+        }
+    }
+}
+
+fn corpus_hits(in_corpus: &Vec<String>, toks: &Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in in_corpus.iter() {
+        if contains_exact(toks, t.as_str()) {
+            out.push(t.clone());
+        }
+    }
+    out
+}
+
+fn verdict_in(reason: String, recorded: bool, matched: Vec<String>) -> Decision {
+    Decision { verdict: String::from("in_scope"), reason, recorded, matched }
+}
+
+fn verdict_out(reason: String, recorded: bool, matched: Vec<String>) -> Decision {
+    Decision { verdict: String::from("out_of_scope"), reason, recorded, matched }
+}
+
+fn verdict_explain(reason: String) -> Decision {
+    Decision {
+        verdict: String::from("needs_explanation"),
+        reason,
+        recorded: false,
+        matched: Vec::new(),
+    }
+}
+
+fn check_scope(rules: Option<&Rules>, proposal_raw: &str, rationale_raw: &str) -> Decision {
+    let proposal = trim_str(proposal_raw);
+    let rationale_text = trim_str(rationale_raw);
+    let has_rationale = rationale_text.len() > 0;
+
+    if proposal.len() == 0 {
+        return verdict_out(String::from("proposal is required"), has_rationale, Vec::new());
+    }
+    let the_rules = match rules {
+        Some(r) => r,
+        None => {
+            return verdict_out(
+                String::from("no build rules published yet — the host must PUT /brief or PUT /rules first"),
+                has_rationale,
+                Vec::new(),
+            );
+        }
+    };
+
+    let mut refs: Vec<String> = Vec::new();
+    for s in the_rules.in_scope.iter() {
+        if trim_str(s.as_str()).len() > 0 {
+            refs.push(s.clone());
+        }
+    }
+    for s in the_rules.artifacts.iter() {
+        if trim_str(s.as_str()).len() > 0 {
+            refs.push(s.clone());
+        }
+    }
+    if trim_str(&the_rules.goal).len() > 0 {
+        refs.push(the_rules.goal.clone());
+    }
+
+    let norm = normalize_phrase(&proposal);
+    let toks = tokens(&proposal);
+    let in_corpus = corpus(the_rules);
+
+    let hard_out = hard_out_rules(the_rules);
+    let out_hits = hit_out_rules(&proposal, &hard_out);
+    let phrase_hits = hit_rules(&proposal, &refs);
+    let token_hits = corpus_hits(&in_corpus, &toks);
+    let mut in_match: Vec<String> = phrase_hits;
+    if in_match.len() == 0 && token_hits.len() > 0 {
+        in_match.push(token_hits[0].clone());
+    }
+
+    if out_hits.len() > 0 {
+        let mut reason = String::from("out of scope: proposal matches prohibited rule '");
+        reason.push_str(out_hits[0].as_str());
+        reason.push('\'');
+        if has_rationale {
+            reason.push_str(
+                " — an explanation cannot override an explicit out_of_scope rule",
+            );
+        }
+        return verdict_out(reason, has_rationale, out_hits);
+    }
+
+    if in_match.len() == 0 {
+        if !has_rationale {
+            let target0 = trim_str(&the_rules.goal);
+            let target = if target0.len() == 0 { String::from("the build rules") } else { target0 };
+            let mut reason = String::from("out of scope: proposal does not match any in_scope rule or artifact of '");
+            reason.push_str(&target);
+            reason.push_str(
+                "' — explain how it relates to the build (send rationale)",
+            );
+            return verdict_explain(reason);
+        }
+        let r_toks = tokens(&rationale_text);
+        let r_phrase = hit_rules(&rationale_text, &refs);
+        let r_tokens = corpus_hits(&in_corpus, &r_toks);
+        let r_out = hit_out_rules(&rationale_text, &hard_out);
+        let long_enough = chars_of(&rationale_text).len() >= 12;
+        let links = r_phrase.len() > 0 || r_tokens.len() > 0;
+        let explains = links && long_enough && (r_out.len() == 0 || r_tokens.len() > 0);
+        if explains {
+            let matched = if r_phrase.len() > 0 {
+                r_phrase
+            } else {
+                let mut m: Vec<String> = Vec::new();
+                m.push(r_tokens[0].clone());
+                m
+            };
+            let mut reason = String::from("accepted with explanation: rationale ties the proposal to rule '");
+            reason.push_str(matched[0].as_str());
+            reason.push_str("' (recorded)");
+            return verdict_in(reason, true, matched);
+        }
+        let why = if !long_enough {
+            "explanation is too short to check against the rules"
+        } else {
+            "explanation does not cite any in_scope rule, artifact or definition-of-done item"
+        };
+        let mut reason = String::from("rejected: ");
+        reason.push_str(why);
+        reason.push_str(" — explanation recorded, proposal rejected again");
+        return verdict_out(reason, true, Vec::new());
+    }
+
+    let mut reason = String::from("in scope: matches rule '");
+    reason.push_str(in_match[0].as_str());
+    if has_rationale {
+        reason.push_str("' (rationale recorded)");
+        return verdict_in(reason, true, in_match);
+    }
+    reason.push('\'');
+    verdict_in(reason, false, in_match)
+}
+
+// ---------------------------------------------------------------- wire decoding
+
+fn nibble(c: u8) -> Option<u8> {
+    if c >= b'0' && c <= b'9' {
+        Some(c - b'0')
+    } else if c >= b'a' && c <= b'f' {
+        Some(c - b'a' + 10)
+    } else {
+        None
+    }
+}
+
+fn unhex(s: &str) -> Result<String, &'static str> {
+    let b = s.as_bytes();
+    if b.len() % 2 != 0 {
+        return Err("bad_hex");
+    }
+    let mut out: Vec<u8> = Vec::new();
+    let mut i = 0usize;
+    while i < b.len() {
+        let hi = match nibble(b[i]) {
+            Some(v) => v,
+            None => return Err("bad_hex"),
+        };
+        let lo = match nibble(b[i + 1]) {
+            Some(v) => v,
+            None => return Err("bad_hex"),
+        };
+        out.push(hi << 4 | lo);
+        i += 2;
+    }
+    match String::from_utf8(out) {
+        Ok(t) => Ok(t),
+        Err(_) => Err("bad_utf8"),
+    }
+}
+
+fn hex_nibble(v: u64) -> char {
+    if v < 10 {
+        let n = 48 + v;
+        return n as u8 as char;
+    }
+    let n = 97 + (v - 10);
+    n as u8 as char
+}
+
+fn to_hex(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.as_bytes().iter() {
+        let hi = (*b >> 4) & 0xf;
+        let lo = *b & 0xf;
+        out.push(hex_nibble(hi as u64));
+        out.push(hex_nibble(lo as u64));
+    }
+    out
+}
+
+fn parse_count(s: &str) -> Result<usize, &'static str> {
+    let v = chars_of(s);
+    if v.len() == 0 || v.len() > 9 {
+        return Err("bad_count");
+    }
+    let mut n = 0usize;
+    for c in v.iter() {
+        if !ascii_digit(*c) {
+            return Err("bad_count");
+        }
+        n = n * 10 + ((*c as u32) - 48) as usize;
+    }
+    Ok(n)
+}
+
+/// `KEY n [hex ...]` — exactly n hex fields after the count.
+fn parse_list(line: &str, prefix: &str, code: &'static str) -> Result<Vec<String>, &'static str> {
+    let rest = match line.strip_prefix(prefix) {
+        Some(r) => r,
+        None => return Err(code),
+    };
+    let mut parts = rest.split(' ');
+    let count_text = match parts.next() {
+        Some(t) => t,
+        None => return Err(code),
+    };
+    let n = parse_count(count_text)?;
+    let mut items: Vec<String> = Vec::new();
+    let mut seen = 0usize;
+    for p in parts {
+        if seen >= n {
+            return Err("bad_count");
+        }
+        let s = unhex(p)?;
+        items.push(s);
+        seen += 1;
+    }
+    if seen != n {
+        return Err("bad_count");
+    }
+    Ok(items)
+}
+
+struct Rules {
+    goal: String,
+    in_scope: Vec<String>,
+    out_of_scope: Vec<String>,
+    artifacts: Vec<String>,
+    definition_of_done: Vec<String>,
+    ownership: Vec<String>,
+}
+
+struct Request {
+    has_rules: bool,
+    rules: Rules,
+    proposal: String,
+    rationale: String,
+}
+
+struct Decision {
+    verdict: String,
+    reason: String,
+    recorded: bool,
+    matched: Vec<String>,
+}
+
+fn parse(input: &str) -> Result<Request, &'static str> {
+    let body = match input.strip_suffix('\n') {
+        Some(b) => b,
+        None => return Err("bad_header"),
+    };
+    let mut lines = body.split('\n');
+    if lines.next() != Some("LH1 SCOPE") {
+        return Err("bad_header");
+    }
+    let rules_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let rules_text = match rules_line.strip_prefix("RULES ") {
+        Some(r) => r,
+        None => return Err("bad_rules"),
+    };
+    let has_rules = if rules_text == "1" {
+        true
+    } else if rules_text == "0" {
+        false
+    } else {
+        return Err("bad_rules");
+    };
+    let goal_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let goal_hex = match goal_line.strip_prefix("GOAL ") {
+        Some(r) => r,
+        None => return Err("bad_goal"),
+    };
+    let goal = unhex(goal_hex)?;
+    let in_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let in_scope = parse_list(in_line, "IN ", "bad_in")?;
+    let out_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let out_of_scope = parse_list(out_line, "OUT ", "bad_out")?;
+    let art_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let artifacts = parse_list(art_line, "ART ", "bad_art")?;
+    let done_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let definition_of_done = parse_list(done_line, "DONE ", "bad_done")?;
+    let own_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let ownership = parse_list(own_line, "OWN ", "bad_own")?;
+    let proposal_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let proposal_hex = match proposal_line.strip_prefix("PROPOSAL ") {
+        Some(r) => r,
+        None => return Err("bad_proposal"),
+    };
+    let proposal = unhex(proposal_hex)?;
+    let rat_line = match lines.next() {
+        Some(l) => l,
+        None => return Err("short_body"),
+    };
+    let rat_hex = match rat_line.strip_prefix("RAT ") {
+        Some(r) => r,
+        None => return Err("bad_rat"),
+    };
+    let rationale = unhex(rat_hex)?;
+    if lines.next().is_some() {
+        return Err("trailing_data");
+    }
+    if !has_rules
+        && (goal.len() > 0
+            || in_scope.len() > 0
+            || out_of_scope.len() > 0
+            || artifacts.len() > 0
+            || definition_of_done.len() > 0
+            || ownership.len() > 0)
+    {
+        return Err("bad_rules");
+    }
+    Ok(Request {
+        has_rules,
+        rules: Rules { goal, in_scope, out_of_scope, artifacts, definition_of_done, ownership },
+        proposal,
+        rationale,
+    })
+}
+
+fn handle(input: &str) -> String {
+    match parse(input) {
+        Err(code) => {
+            let mut out = String::from("ERR ");
+            out.push_str(code);
+            out
+        }
+        Ok(req) => {
+            let rules_opt = if req.has_rules { Some(&req.rules) } else { None };
+            let d = check_scope(rules_opt, &req.proposal, &req.rationale);
+            let mut out = String::from("OK ");
+            out.push_str(&d.verdict);
+            out.push(' ');
+            if d.recorded {
+                out.push('1');
+            } else {
+                out.push('0');
+            }
+            out.push(' ');
+            out.push_str(&to_hex(&d.reason));
+            out.push(' ');
+            let n = d.matched.len();
+            out.push_str(&n.to_string());
+            for m in d.matched.iter() {
+                out.push(' ');
+                out.push_str(&to_hex(m.as_str()));
+            }
+            out
+        }
+    }
+}
+
+fn main() -> io::Result<ExitCode> {
+    let mut buf: Vec<u8> = Vec::new();
+    io::stdin().take((MAX_INPUT + 1) as u64).read_to_end(&mut buf)?;
+    let line = if buf.len() > MAX_INPUT {
+        String::from("ERR too_large")
+    } else {
+        match String::from_utf8(buf) {
+            Ok(s) => handle(&s),
+            Err(_) => String::from("ERR bad_utf8"),
+        }
+    };
+    let mut out = io::stdout();
+    out.write_all(line.as_bytes())?;
+    out.write_all(b"\n")?;
+    Ok(ExitCode::SUCCESS)
+}

@@ -1,15 +1,15 @@
 #!/bin/sh
 # Install lobby-hub: build the Rust server, install ~/.local/bin/lobby-hub, write and
 # enable the systemd --user service `lobby-hub.service` on 0.0.0.0:8790, and install the
-# Hermes desktop plugin + web dashboard plugin. Safe to run again.
+# Lobotomy desktop plugin + web dashboard plugin. Safe to run again.
 #
-# PREFIX overrides ~/.local; HERMES_PLUGIN_HOME overrides ~/.hermes for the plugin copies
-# (defaults to ~/.hermes: the desktop app root, not a profile folder); XDG_CONFIG_HOME
+# PREFIX overrides ~/.local; LOBOTOMY_PLUGIN_HOME overrides ~/.lobotomy for the plugin copies
+# (defaults to ~/.lobotomy: the desktop app root, not a profile folder); XDG_CONFIG_HOME
 # overrides ~/.config.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 prefix=${PREFIX:-$HOME/.local}
-hermes_home=${HERMES_PLUGIN_HOME:-$HOME/.hermes}
+lobotomy_home=${LOBOTOMY_PLUGIN_HOME:-$HOME/.lobotomy}
 unit_dir=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 port=${PORT:-8790}
 
@@ -30,18 +30,18 @@ cp "$bin" "$prefix/bin/lobby-hub.new"
 chmod 755 "$prefix/bin/lobby-hub.new"
 mv -f "$prefix/bin/lobby-hub.new" "$prefix/bin/lobby-hub"
 
-echo "== install Hermes plugin"
+echo "== install Lobotomy plugin"
 plugin_src="$here/hermes"
-plugin_dst="$hermes_home/plugins/lobby"
-mkdir -p "$plugin_dst/dashboard/dist" "$plugin_dst/desktop" "$hermes_home/desktop-plugins/lobby"
+plugin_dst="$lobotomy_home/plugins/lobby"
+mkdir -p "$plugin_dst/dashboard/dist" "$plugin_dst/desktop" "$lobotomy_home/desktop-plugins/lobby"
 cp "$plugin_src/plugin.yaml" "$plugin_dst/"
 install -m644 "$plugin_src/__init__.py.in" "$plugin_dst/__init__.py"
 cp "$plugin_src/dashboard/manifest.json" "$plugin_dst/dashboard/"
 install -m644 "$plugin_src/dashboard/plugin_api.py.in" "$plugin_dst/dashboard/plugin_api.py"
 cp "$plugin_src/dashboard/dist/index.js" "$plugin_dst/dashboard/dist/index.js"
 cp "$plugin_src/desktop/plugin.js" "$plugin_dst/desktop/plugin.js"
-cp "$plugin_src/desktop/plugin.js" "$hermes_home/desktop-plugins/lobby/plugin.js"
-for pdir in "$hermes_home"/profiles/*/plugins; do
+cp "$plugin_src/desktop/plugin.js" "$lobotomy_home/desktop-plugins/lobby/plugin.js"
+for pdir in "$lobotomy_home"/profiles/*/plugins; do
   [ -d "$(dirname "$pdir")" ] || continue
   mkdir -p "$pdir/lobby/dashboard/dist" "$pdir/lobby/desktop"
   cp "$plugin_src/plugin.yaml" "$pdir/lobby/"
@@ -52,8 +52,8 @@ for pdir in "$hermes_home"/profiles/*/plugins; do
   cp "$plugin_src/desktop/plugin.js" "$pdir/lobby/desktop/plugin.js"
 done
 echo "   $plugin_dst (+ desktop-plugins/lobby)"
-if command -v hermes >/dev/null 2>&1; then
-  HERMES_HOME="$hermes_home" hermes plugins enable lobby >/dev/null 2>&1 || true
+if command -v lobotomy >/dev/null 2>&1; then
+  LOBOTOMY_HOME="$lobotomy_home" lobotomy plugins enable lobby >/dev/null 2>&1 || true
 fi
 
 echo "== systemd --user service"
@@ -103,10 +103,10 @@ else
 fi
 
 echo
-echo "Lobby installed (plugin inside the official Hermes desktop & phone apps)."
+echo "Lobby installed (plugin inside the official Lobotomy desktop & phone apps)."
 echo "  Plugin:  $plugin_dst (source: hermes/) + desktop-plugins/lobby/plugin.js"
 echo "  Health:  http://127.0.0.1:$port/health"
 echo
 echo "Next:"
-echo "  - Restart Hermes desktop / gateway so it reloads plugins, then open the in-app Lobby tab."
+echo "  - Restart Lobotomy desktop / gateway so it reloads plugins, then open the in-app Lobby tab."
 echo "  - The plugin backend calls the installed 'lobby group ask' binary; no external browser page is needed."

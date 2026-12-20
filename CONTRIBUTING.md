@@ -9,7 +9,7 @@ feature: `Cargo.toml` has no `[dependencies]` and the tree builds offline.
 - Rust stable (`rustup`), with `clippy` and `rustfmt`.
 - Node.js for `node --check` on the plugin scripts.
 - For end-to-end runs: the `lobby` binary from
-  [lobby-multiplayer-rs](https://github.com/Hermes-cli-rs/lobby-multiplayer-rs) with the
+  [lobby-multiplayer-rs](https://github.com/Lobotomy-Labs/lobby-multiplayer-rs) with the
   `group` subcommand on `PATH` (or `--lobby-bin`).
 - Android SDK + NDK + adb for the companion app (`powerkit-android` repo).
 
@@ -93,14 +93,14 @@ the repo. The path is always **fork → branch → pull request**.
 ```sh
 # 1. fork on GitHub, clone your fork
 git clone git@github.com:<you>/lobby-hub-rs.git && cd lobby-hub-rs
-git remote add upstream https://github.com/Hermes-cli-rs/lobby-hub-rs.git
+git remote add upstream https://github.com/Lobotomy-Labs/lobby-hub-rs.git
 # 2. short-lived branch off main
 git switch -c feat/my-change
 # 3. commit with a DCO sign-off and a Conventional Commit subject
 git commit -s -m "feat(scope): imperative summary"
 # 4. push to your fork and open the PR
 git push -u origin feat/my-change
-gh pr create --repo Hermes-cli-rs/lobby-hub-rs --base main --fill
+gh pr create --repo Lobotomy-Labs/lobby-hub-rs --base main --fill
 ```
 
 - **Branches:** `feat/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>`, `refactor/<slug>`,
@@ -117,9 +117,9 @@ gh pr create --repo Hermes-cli-rs/lobby-hub-rs --base main --fill
 - **Community loop:** issues, feature requests and build requests go through
   `community-build scan` → `plan` (master brain) → `build` (branch, gates, PR) → `release`
   (next tagged version); see
-  [community-build-rs](https://github.com/Hermes-cli-rs/community-build-rs) and the
+  [community-build-rs](https://github.com/Lobotomy-Labs/community-build-rs) and the
   *Community loop* section of
-  [HOW-IT-WORKS.md](https://github.com/Hermes-cli-rs/hermes-stack/blob/main/HOW-IT-WORKS.md).
+  [HOW-IT-WORKS.md](https://github.com/Lobotomy-Labs/hermes-stack/blob/main/HOW-IT-WORKS.md).
 - **After merge:** a release is tagged `vX.Y.Z` (matching `Cargo.toml`), the release workflow
   builds artifacts + `SHA256SUMS` and publishes the GitHub release automatically.
 - **Conduct:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). **Security:** report privately, see

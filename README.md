@@ -41,12 +41,12 @@ Everything is Rust: one binary per job, egui for GUIs, no Python/Node runtimes i
 
 | Part | Role |
 |---|---|
-| [hermes-powerkit](https://github.com/Lobotomy-Labs/hermes-powerkit) | setup and control plane |
-| [littlebit-hermes-rs](https://github.com/Lobotomy-Labs/littlebit-hermes-rs) | local skill runtime and tiny models |
+| [hermes-powerkit](https://github.com/Lobotomy-Labs/powerkit) | setup and control plane |
+| [littlebit-hermes-rs](https://github.com/Lobotomy-Labs/littlebit-rs) | local skill runtime and tiny models |
 | [lobby-multiplayer-rs](https://github.com/Lobotomy-Labs/lobby-multiplayer-rs) | multi-agent build board and group council |
 | [free-council-rs](https://github.com/Lobotomy-Labs/free-council-rs) | free LLM tracker, key page and councils |
 | [lobby-hub-rs](https://github.com/Lobotomy-Labs/lobby-hub-rs) | group-question HTTP hub |
-| [hermes-tui-rs](https://github.com/Lobotomy-Labs/hermes-tui-rs) | terminal front-end |
+| [hermes-tui-rs](https://github.com/Lobotomy-Labs/tui-rs) | terminal front-end |
 | [researcher-loop-rs](https://github.com/Lobotomy-Labs/researcher-loop-rs) | free research worker feeding LittleBit |
 | [audit-agent-rs](https://github.com/Lobotomy-Labs/audit-agent-rs) | repo and stack audit CLI |
 | [powerkit-android](https://github.com/Lobotomy-Labs/powerkit-android) | one-click hub and Android app |
@@ -73,8 +73,8 @@ Everything is Rust: one binary per job, egui for GUIs, no Python/Node runtimes i
 | [lane-router-rs](https://github.com/Lobotomy-Labs/lane-router-rs) | lane router: work category -> model chain, reasoning effort, fallback and picker |
 | [dag-run-rs](https://github.com/Lobotomy-Labs/dag-run-rs) | DAG node runs: goal -> graph of nodes, parallel ready nodes, write-scope isolation, repair and verify |
 | [skill-router-rs](https://github.com/Lobotomy-Labs/skill-router-rs) | skill router: index the shared skill library and route a task to the expert skills that fit |
-| [hermes-parity-rs](https://github.com/Lobotomy-Labs/hermes-parity-rs) | parity agent group: capability snapshot, parity matrix across every Hermes version, per-version builder agents, check/build/release, timer |
-| [hermes-backup-rs](https://github.com/Lobotomy-Labs/hermes-backup-rs) | profile backup, verify and restore |
+| [hermes-parity-rs](https://github.com/Lobotomy-Labs/parity-rs) | parity agent group: capability snapshot, parity matrix across every Hermes version, per-version builder agents, check/build/release, timer |
+| [hermes-backup-rs](https://github.com/Lobotomy-Labs/backup-rs) | profile backup, verify and restore |
 | [skill-review-rs](https://github.com/Lobotomy-Labs/skill-review-rs) | skill revision review, approve, rollback, protect |
 | [gateway-trust-rs](https://github.com/Lobotomy-Labs/gateway-trust-rs) | gateway TLS pinning and credential hygiene audit |
 | [context-meter-rs](https://github.com/Lobotomy-Labs/context-meter-rs) | chat context usage estimate and compaction planner |
@@ -126,8 +126,8 @@ same profiles, keys and receipts.
 
 | Repo | Why it matters |
 |---|---|
-| **[hermes-powerkit](https://github.com/Lobotomy-Labs/hermes-powerkit)** | Setup and orchestration: `setup` writes the merged SOUL and working rules, consolidates skills, builds focused profiles (`new-profile`, `build-agents`), flips the token ON/OFF switch, runs the hub on **:8788** and the egui app. |
-| **[littlebit-hermes-rs](https://github.com/Lobotomy-Labs/littlebit-hermes-rs)** | Per-profile tiny local models: builds and verifies a pack from each Powerkit profile, compounds packs, distills a dataset and serves tiny models multi-seat (`littlebit multi`). |
+| **[hermes-powerkit](https://github.com/Lobotomy-Labs/powerkit)** | Setup and orchestration: `setup` writes the merged SOUL and working rules, consolidates skills, builds focused profiles (`new-profile`, `build-agents`), flips the token ON/OFF switch, runs the hub on **:8788** and the egui app. |
+| **[littlebit-hermes-rs](https://github.com/Lobotomy-Labs/littlebit-rs)** | Per-profile tiny local models: builds and verifies a pack from each Powerkit profile, compounds packs, distills a dataset and serves tiny models multi-seat (`littlebit multi`). |
 | **[lobby-multiplayer-rs](https://github.com/Lobotomy-Labs/lobby-multiplayer-rs)** | Multi-agent build board: atomic claims, fenced worktrees, one gate to `main`, and `lobby group ask` with auto effort, peer asks and a chaired synthesis. |
 | **[free-council-rs](https://github.com/Lobotomy-Labs/free-council-rs)** | Tracks free LLM providers and models daily, serves a phone page that pastes keys into `~/.hermes/.env`, pins seats as Hermes profiles and runs parallel councils across free seats. |
 
@@ -136,13 +136,13 @@ Add-ons:
 | Repo | Why it matters |
 |---|---|
 | **[lobby-hub-rs](https://github.com/Lobotomy-Labs/lobby-hub-rs)** | In-app group hub on **:8790**: Lobby Group page plus Hermes Desktop and dashboard plugins that call `lobby group ask`. |
-| [hermes-tui-rs](https://github.com/Lobotomy-Labs/hermes-tui-rs) | Terminal front-end for the Lobotomy stack — clean-room Rust ratatui TUI: streaming Hermes chat, tool cards, @file mentions, stack panel. |
+| [hermes-tui-rs](https://github.com/Lobotomy-Labs/tui-rs) | Terminal front-end for the Lobotomy stack — clean-room Rust ratatui TUI: streaming Hermes chat, tool cards, @file mentions, stack panel. |
 | [researcher-loop-rs](https://github.com/Lobotomy-Labs/researcher-loop-rs) | Free research cron (BluePages skills, arXiv, OpenAlex, Crossref, PubMed, HF, GitHub, Wikipedia) feeding LittleBit datasets. |
 
 One command installs the three core tools that ship together (powerkit, lobby, littlebit):
 
 ```sh
-git clone https://github.com/Lobotomy-Labs/hermes-powerkit ~/projects/hermes-powerkit
+git clone https://github.com/Lobotomy-Labs/powerkit ~/projects/hermes-powerkit
 cd ~/projects/hermes-powerkit
 ./install-stack.sh          # builds powerkit, then setup builds lobby + littlebit and wires skills
 hermes-powerkit setup       # SOUL, rules, skills, config, plugins, LSP — asks where files go
@@ -152,12 +152,12 @@ Or install each repo by hand, then wire them with `hermes-powerkit setup`:
 
 ```sh
 # 1. hermes-powerkit — setup, orchestration, hub :8788, egui app, token switch
-git clone https://github.com/Lobotomy-Labs/hermes-powerkit ~/projects/hermes-powerkit
+git clone https://github.com/Lobotomy-Labs/powerkit ~/projects/hermes-powerkit
 cd ~/projects/hermes-powerkit && cargo build --release
 install -m755 target/release/hermes-powerkit ~/.local/bin/hermes-powerkit
 
 # 2. littlebit-hermes-rs — packs, distillation, multi-seat tiny models
-git clone https://github.com/Lobotomy-Labs/littlebit-hermes-rs ~/projects/littlebit-hermes-rs
+git clone https://github.com/Lobotomy-Labs/littlebit-rs ~/projects/littlebit-hermes-rs
 cd ~/projects/littlebit-hermes-rs && ./install.sh
 
 # 3. lobby-multiplayer-rs — multi-agent board + lobby group ask

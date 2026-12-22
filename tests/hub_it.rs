@@ -128,6 +128,7 @@ fn lobby_working(dir: &Path, args_file: &Path) -> PathBuf {
     p
 }
 
+#[cfg(unix)]
 const WORKING_EXPECTED: &[&str] = &[
     "group",
     "ask",
@@ -186,6 +187,7 @@ fn health_and_page_work_without_lobby_group() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn ask_runs_lobby_with_exact_argv_and_no_shell() {
     let dir = temp_dir("working");
@@ -304,6 +306,7 @@ fn validation_rejects_bad_requests() {
     assert!(!args_file.exists());
 }
 
+#[cfg(unix)]
 #[test]
 fn token_gate_covers_all_routes_but_health() {
     let dir = temp_dir("token");
@@ -379,6 +382,7 @@ fn recent_receipts_show_on_page_and_api() {
     assert!(items[0].get("preview").and_then(Json::as_str).unwrap().contains("<script>"));
 }
 
+#[cfg(unix)]
 #[test]
 fn timeout_failure_and_non_json_output() {
     let dir = temp_dir("timeout");
@@ -586,6 +590,7 @@ fn brief_rules_scope_gate_and_invite_contract() {
     assert_eq!(rv.get("rules").unwrap().get("source").and_then(Json::as_str), Some("explicit"));
 }
 
+#[cfg(unix)]
 #[test]
 fn ask_prepends_brief_and_rules_to_group_prompt() {
     let dir = temp_dir("prelude");

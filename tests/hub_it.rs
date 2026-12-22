@@ -619,15 +619,25 @@ fn fake_systemctl(dir: &Path, initial: &str) -> (PathBuf, PathBuf) {
     let state = dir.join("unit-state");
     let calls = dir.join("systemctl-calls");
     fs::write(&state, initial).unwrap();
-    let p = dir.join("systemctl");
-    write_script(
-        &p,
-        &format!(
+    #[cfg(windows)]
+    let (p, body) = (
+        dir.join("systemctl.cmd"),
+        format!(
+            "@echo off\r\n>>\"{c}\" echo %*\r\nif \"%2\"==\"is-active\" goto isactive\r\nif \"%2\"==\"start\" goto start\r\nexit /b 1\r\n:isactive\r\ntype \"{s}\"\r\n\"%SystemRoot%\\System32\\findstr.exe\" /x active \"{s}\" >nul\r\nexit /b %ERRORLEVEL%\r\n:start\r\n>\"{s}\" echo active\r\nexit /b 0\r\n",
+            c = calls.display(),
+            s = state.display()
+        ),
+    );
+    #[cfg(not(windows))]
+    let (p, body) = (
+        dir.join("systemctl"),
+        format!(
             "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{c}'\nif [ \"$2\" = is-active ]; then cat '{s}'; [ \"$(cat '{s}')\" = active ]; exit $?; fi\nif [ \"$2\" = start ]; then echo active > '{s}'; exit 0; fi\nexit 1\n",
             c = calls.display(),
             s = state.display()
         ),
     );
+    write_script(&p, &body);
     (p, calls)
 }
 
